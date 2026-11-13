@@ -30,3 +30,7 @@ logs/
 # OS
 Thumbs.db
 Desktop.ini
+
+# 工具私有记忆与本地设置（已整理进 E:/knowledge/Memory）
+.workbuddy/
+.codebuddy/settings.local.json
