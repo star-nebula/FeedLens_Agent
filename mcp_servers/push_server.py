@@ -15,7 +15,7 @@ import sys
 from datetime import datetime
 from typing import Dict, Any
 
-from mcp.server.fastmcp import FastMCP
+from mcp_servers.compat import FastMCP
 
 
 # 通知队列文件路径

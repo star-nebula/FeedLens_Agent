@@ -13,6 +13,8 @@ Collection Agent Pipeline 模式测试脚本 — P2-2.5 验证。
 import sys
 import os
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+sys.stdout.reconfigure(encoding="utf-8")
+sys.stderr.reconfigure(encoding="utf-8")
 
 import unittest.mock
 import agents.collection_agent as ca
@@ -43,8 +45,8 @@ def _mock_state(overrides: dict = None):
 
 
 def test_pipeline_fetch_rss_normalize():
-    """Pipeline 模式 + RSS 正常 → 顺序执行 fetch_rss → normalize_items → 返回结果。"""
-    print("\n[test] pipeline - RSS 正常采集 → normalize → 返回")
+    """RSS 数量足够且来源数 >= 3 → fetch_rss → normalize_items。"""
+    print("\n[test] pipeline - RSS 数量与来源数足够 → normalize → 返回")
 
     state = _mock_state()
 
@@ -55,7 +57,7 @@ def test_pipeline_fetch_rss_normalize():
                 with unittest.mock.patch("agents.collection_agent.tool_registry") as mock_registry:
                     mock_registry.dispatch.side_effect = [
                         # fetch_rss: 返回 10 条
-                        {"items": [{"title": f"RSS条目{i}", "source_url": "rss"} for i in range(10)], "count": 10, "valid_count": 10},
+                        {"items": [{"title": f"RSS条目{i}", "source_url": f"rss_{i % 3}"} for i in range(10)], "count": 10, "valid_count": 10},
                         # normalize_items: 标准化后返回
                         {"items": [{"title": f"标准化条目{i}", "source_url": "rss", "id": f"id_{i}"} for i in range(10)], "count": 10},
                     ]
@@ -233,7 +235,7 @@ def test_pipeline_return_signature():
 
 
 def test_pipeline_no_llm_call():
-    """验证 Pipeline 模式下确实没有调用 LLM（核心：0 次 API 调用）。"""
+    """RSS 数量与来源数足够时，Pipeline 不调用 LLM。"""
     print("\n[test] pipeline - 无 LLM 调用验证")
 
     state = _mock_state()
@@ -244,7 +246,7 @@ def test_pipeline_no_llm_call():
                 mock_config.return_value = {"agents": {"collection_search_threshold": 5}}
                 with unittest.mock.patch("agents.collection_agent.tool_registry") as mock_registry:
                     mock_registry.dispatch.side_effect = [
-                        {"items": [{"title": f"RSS{i}", "source_url": "rss"} for i in range(8)], "count": 8, "valid_count": 8},
+                        {"items": [{"title": f"RSS{i}", "source_url": f"rss_{i % 3}"} for i in range(8)], "count": 8, "valid_count": 8},
                         {"items": [{"title": f"标准化{i}", "id": f"id_{i}"} for i in range(8)], "count": 8},
                     ]
 

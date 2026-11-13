@@ -20,6 +20,7 @@ import feedparser
 import json
 import hashlib
 import asyncio
+import os
 import requests
 from typing import Optional, List, Dict, Any, Tuple
 from concurrent.futures import ThreadPoolExecutor, as_completed, TimeoutError
@@ -101,12 +102,16 @@ def fetch_rss(
 
     def fetch_single(url: str) -> List[Dict]:
         try:
-            # 使用 requests 获取 RSS 内容（带超时）
-            response = session.get(url, timeout=timeout)
-            response.raise_for_status()
+            if os.path.isfile(url):
+                with open(url, "rb") as feed_file:
+                    payload = feed_file.read()
+            else:
+                response = session.get(url, timeout=timeout)
+                response.raise_for_status()
+                payload = response.content
 
             # 使用 feedparser 解析
-            feed = feedparser.parse(response.content)
+            feed = feedparser.parse(payload)
 
             items = []
             for entry in feed.entries:
@@ -602,13 +607,16 @@ def db_read(
         查询结果列表，每行转为字典
     """
     db = Database(db_path)
-    with db.get_connection() as conn:
-        cursor = conn.execute(query, params or [])
-        rows = cursor.fetchall()
-        result = []
-        for row in rows:
-            result.append(dict(row))
-        return result
+    try:
+        with db.get_connection() as conn:
+            cursor = conn.execute(query, params or [])
+            rows = cursor.fetchall()
+            result = []
+            for row in rows:
+                result.append(dict(row))
+            return result
+    finally:
+        db.close()
 
 
 def db_write(
@@ -628,9 +636,12 @@ def db_write(
         影响的行数
     """
     db = Database(db_path)
-    with db.get_connection() as conn:
-        cursor = conn.execute(query, params or [])
-        return cursor.rowcount
+    try:
+        with db.get_connection() as conn:
+            cursor = conn.execute(query, params or [])
+            return cursor.rowcount
+    finally:
+        db.close()
 
 
 # ====================
@@ -657,26 +668,29 @@ def vector_search(
     """
     embedding_model = EmbeddingModel()
     vs = VectorStore(persist_dir=persist_dir, embedding_fn=embedding_model.encode)
-    vs.init_collections()
+    try:
+        vs.init_collections()
 
-    result = vs.search_similar(query_text, n_results=n_results, collection=collection_name)
+        result = vs.search_similar(query_text, n_results=n_results, collection=collection_name)
 
-    hits = []
-    ids = result.get("ids", [[]])[0]
-    distances = result.get("distances", [[]])[0]
-    metadatas = result.get("metadatas", [[]])[0]
-    documents = result.get("documents", [[]])[0]
+        hits = []
+        ids = result.get("ids", [[]])[0]
+        distances = result.get("distances", [[]])[0]
+        metadatas = result.get("metadatas", [[]])[0]
+        documents = result.get("documents", [[]])[0]
 
-    for i in range(len(ids)):
-        hits.append({
-            "id": ids[i],
-            "distance": distances[i],
-            "similarity": 1.0 - distances[i],
-            "metadata": metadatas[i] if metadatas else {},
-            "document": documents[i] if documents else "",
-        })
+        for i in range(len(ids)):
+            hits.append({
+                "id": ids[i],
+                "distance": distances[i],
+                "similarity": 1.0 - distances[i],
+                "metadata": metadatas[i] if metadatas else {},
+                "document": documents[i] if documents else "",
+            })
 
-    return hits
+        return hits
+    finally:
+        vs.close()
 
 
 def vector_add(
@@ -703,16 +717,19 @@ def vector_add(
     """
     embedding_model = EmbeddingModel()
     vs = VectorStore(persist_dir=persist_dir, embedding_fn=embedding_model.encode)
-    vs.init_collections()
+    try:
+        vs.init_collections()
 
-    if embeddings is None:
-        embeddings = embedding_model.encode(documents).tolist()
+        if embeddings is None:
+            embeddings = embedding_model.encode(documents).tolist()
 
-    vs.add_items(
-        ids=ids,
-        documents=documents,
-        metadatas=metadatas or [{}] * len(ids),
-        embeddings=embeddings,
-    )
+        vs.add_items(
+            ids=ids,
+            documents=documents,
+            metadatas=metadatas or [{}] * len(ids),
+            embeddings=embeddings,
+        )
 
-    return len(ids)
+        return len(ids)
+    finally:
+        vs.close()

@@ -10,6 +10,8 @@ Mock LLM 返回 tool_calls，验证 ReAct 循环行为：
 import sys
 import os
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+sys.stdout.reconfigure(encoding="utf-8")
+sys.stderr.reconfigure(encoding="utf-8")
 
 import json
 import unittest.mock
@@ -69,22 +71,19 @@ def _make_tool_call(name: str, args: dict, call_id: str = None):
 # ============================================================
 
 
-def test_generate_then_quality_then_finish():
-    """LLM 调 generate_briefing → quality_check → finish_task 标准流程。"""
-    print("\n[test] briefing_react - generate → quality → finish 标准流程")
+def test_generate_then_auto_quality():
+    """LLM 调 generate_briefing 后，代码层自动审查并在达标时结束。"""
+    print("\n[test] briefing_react - generate → 自动质量审查 → 结束")
 
     mock_llm = unittest.mock.MagicMock()
     mock_llm.chat_with_tools.side_effect = [
         _mock_tool_call_response([
             _make_tool_call("generate_briefing", {"items": [], "goal_text": "test"})
         ]),
-        _mock_tool_call_response([
-            _make_tool_call("quality_check", {"briefing": {}, "ranked_items": []})
-        ]),
-        _mock_tool_call_response([
-            _make_tool_call("finish_task", {"summary": "简报生成完成，质量评分 0.85", "status": "success"})
-        ]),
     ]
+    mock_llm.chat.return_value = {
+        "content": json.dumps({"relevance": [0.9, 0.9], "contradictions": []})
+    }
 
     state = _mock_state()
 
@@ -98,16 +97,16 @@ def test_generate_then_quality_then_finish():
                     "categories": [{"name": "科技", "items": state["ranked_items"][:2]}],
                     "_markdown": "# AI Agent 技术周报\n...",
                 }},
-                {"brief_quality": 0.85, "quality_detail": {"completeness": 1.0, "relevance": 0.9, "coherence": 0.8, "score": 0.85}},
-                {"finished": True, "summary": "简报生成完成，质量评分 0.85", "status": "success"},
             ]
 
             result = ba.run_briefing_agent(state)
 
     assert "briefing" in result, f"缺少 briefing: {result.keys()}"
     assert result["briefing"]["title"] == "AI Agent 技术周报"
-    assert result["brief_quality"] == 0.85
-    print(f"  [PASS] generate→quality→finish: quality={result['brief_quality']}")
+    assert result["brief_quality"] >= 0.7
+    assert "质量达标" in result["briefing_summary"]
+    assert mock_llm.chat_with_tools.call_count == 1
+    print(f"  [PASS] generate→自动审查: quality={result['brief_quality']}")
 
 
 def test_quality_low_retry():
@@ -120,22 +119,14 @@ def test_quality_low_retry():
         _mock_tool_call_response([
             _make_tool_call("generate_briefing", {"items": [], "goal_text": "test"})
         ]),
-        # 第2轮：审查（低分）
-        _mock_tool_call_response([
-            _make_tool_call("quality_check", {"briefing": {}, "ranked_items": []})
-        ]),
-        # 第3轮：重新生成
+        # 第2轮：重新生成
         _mock_tool_call_response([
             _make_tool_call("generate_briefing", {"items": [], "goal_text": "test", "retry_count": 1})
         ]),
-        # 第4轮：审查（高分）
-        _mock_tool_call_response([
-            _make_tool_call("quality_check", {"briefing": {}, "ranked_items": []})
-        ]),
-        # 第5轮：完成
-        _mock_tool_call_response([
-            _make_tool_call("finish_task", {"summary": "重试后质量达标", "status": "success"})
-        ]),
+    ]
+    mock_llm.chat.side_effect = [
+        {"content": json.dumps({"relevance": [0.5], "contradictions": []})},
+        {"content": json.dumps({"relevance": [0.9, 0.9, 0.9], "contradictions": []})},
     ]
 
     state = _mock_state()
@@ -144,16 +135,21 @@ def test_quality_low_retry():
         with unittest.mock.patch("agents.briefing_agent.tool_registry") as mock_registry:
             mock_registry.get_schemas_for_phase.return_value = []
             mock_registry.dispatch.side_effect = [
-                {"briefing": {"title": "初版简报", "summary": "质量不足"}},
-                {"brief_quality": 0.55, "quality_detail": {"score": 0.55}},  # 低分
-                {"briefing": {"title": "优化后简报", "summary": "质量改善"}},
-                {"brief_quality": 0.82, "quality_detail": {"score": 0.82}},  # 高分
-                {"finished": True, "summary": "重试后质量达标", "status": "success"},
+                {"briefing": {
+                    "title": "初版简报",
+                    "summary": "质量不足",
+                    "items": [state["ranked_items"][0]],
+                }},
+                {"briefing": {
+                    "title": "优化后简报",
+                    "summary": "质量改善",
+                    "items": state["ranked_items"],
+                }},
             ]
 
             result = ba.run_briefing_agent(state)
 
-    assert result["brief_quality"] == 0.82, f"期望质量 0.82，实际 {result['brief_quality']}"
+    assert result["brief_quality"] >= 0.7, f"期望重试后达标，实际 {result['brief_quality']}"
     assert result["briefing"]["title"] == "优化后简报"
     print(f"  [PASS] 质量低分重试: final_quality={result['brief_quality']}, title={result['briefing']['title']}")
 
@@ -180,17 +176,20 @@ def test_finish_task_exit():
     print(f"  [PASS] finish_task 退出: summary={result['briefing_summary']}")
 
 
-def test_max_turns_force_exit():
-    """超过 5 轮未调 finish_task → 强制退出并返回已有简报。"""
-    print("\n[test] briefing_react - max_turns 强制退出")
+def test_generate_limit_force_exit():
+    """质量持续不达标且达到 generate 上限 → 强制收敛。"""
+    print("\n[test] briefing_react - generate 次数上限强制收敛")
 
     mock_llm = unittest.mock.MagicMock()
     responses = []
-    for i in range(5):
+    for i in range(2):
         responses.append(_mock_tool_call_response([
             _make_tool_call("generate_briefing", {"items": [], "goal_text": "test"}, call_id=f"call_gen_{i}")
         ]))
     mock_llm.chat_with_tools.side_effect = responses
+    mock_llm.chat.return_value = {
+        "content": json.dumps({"relevance": [0.5], "contradictions": []})
+    }
 
     state = _mock_state()
 
@@ -198,13 +197,18 @@ def test_max_turns_force_exit():
         with unittest.mock.patch("agents.briefing_agent.tool_registry") as mock_registry:
             mock_registry.get_schemas_for_phase.return_value = []
             mock_registry.dispatch.return_value = {
-                "briefing": {"title": f"简报第{i}版", "summary": "..."},
+                "briefing": {
+                    "title": "低质量简报",
+                    "summary": "质量持续不足",
+                    "items": [state["ranked_items"][0]],
+                },
             }
 
             result = ba.run_briefing_agent(state)
 
-    assert "超时结束" in result.get("briefing_summary", ""), f"期望超时标记，实际: {result.get('briefing_summary')}"
-    print(f"  [PASS] max_turns 强制退出: briefing_summary={result['briefing_summary']}")
+    assert "最大重试次数" in result.get("briefing_summary", ""), f"期望上限标记，实际: {result.get('briefing_summary')}"
+    assert mock_llm.chat_with_tools.call_count == 2
+    print(f"  [PASS] generate 上限强制收敛: briefing_summary={result['briefing_summary']}")
 
 
 def test_llm_error_graceful_degrade():
@@ -240,9 +244,9 @@ def test_system_prompt_exists():
 
     assert ba.BRIEFING_SYSTEM_PROMPT, "BRIEFING_SYSTEM_PROMPT 为空"
     assert "generate_briefing" in ba.BRIEFING_SYSTEM_PROMPT
-    assert "quality_check" in ba.BRIEFING_SYSTEM_PROMPT
     assert "finish_task" in ba.BRIEFING_SYSTEM_PROMPT
-    print("  [PASS] BRIEFING_SYSTEM_PROMPT 包含 generate_briefing/quality_check/finish_task")
+    assert "自动" in ba.BRIEFING_SYSTEM_PROMPT
+    print("  [PASS] BRIEFING_SYSTEM_PROMPT 包含 generate_briefing/finish_task/自动审查")
 
 
 # ============================================================
@@ -253,10 +257,10 @@ if __name__ == "__main__":
     tests = [
         ("build_briefing_agent 兼容", test_build_briefing_agent_compat),
         ("System Prompt", test_system_prompt_exists),
-        ("generate→quality→finish 流程", test_generate_then_quality_then_finish),
+        ("generate→自动质量审查", test_generate_then_auto_quality),
         ("质量低分重试", test_quality_low_retry),
         ("finish_task 退出", test_finish_task_exit),
-        ("max_turns 强制退出", test_max_turns_force_exit),
+        ("generate 上限强制收敛", test_generate_limit_force_exit),
         ("LLM 错误降级", test_llm_error_graceful_degrade),
     ]
 

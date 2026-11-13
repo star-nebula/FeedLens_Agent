@@ -7,6 +7,8 @@ import os
 import unittest.mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+sys.stdout.reconfigure(encoding="utf-8")
+sys.stderr.reconfigure(encoding="utf-8")
 
 import agents.main_agent as ma
 
@@ -76,14 +78,9 @@ def test_coordinator_reflect_contradictions():
             "briefing": {
                 "title": "简报",
                 "summary": "摘要",
-                "categories": [
-                    {
-                        "name": "科技",
-                        "items": [
-                            {"id": "1", "title": "A", "published_at": "2024-01-01T00:00:00", "importance": 5},
-                            {"id": "2", "title": "B", "published_at": "2024-01-15T00:00:00", "importance": 1},
-                        ],
-                    }
+                "items": [
+                    {"id": "1", "title": "A", "url": "http://a.com", "published_at": "2024-01-01T00:00:00", "importance": 5},
+                    {"id": "2", "title": "B", "url": "http://b.com", "published_at": "2024-01-15T00:00:00", "importance": 1},
                 ],
             }
         },
@@ -96,11 +93,18 @@ def test_coordinator_reflect_contradictions():
     print(f"  [PASS] 检测到 {len(obs['contradictions'])} 个矛盾")
 
 
-def test_should_push_now():
-    print("\n[test] should_push_now")
-    assert ma.should_push_now({"push_immediate": True}) == "push_notification"
-    assert ma.should_push_now({"push_immediate": False}) == "push_notification"
-    print("  [PASS] 重大事件和日常简报都返回 push_notification")
+def test_should_push_after_review():
+    print("\n[test] 审查通过后推送")
+    state = {
+        "observation_result": {"needs_retry": False},
+        "coordinator_observation": {"overall_pass": True},
+        "push_status": "pending",
+        "push_immediate": False,
+    }
+    result = ma._rule_based_router_decision(state)
+    assert result is not None
+    assert result["next_node"] == "push_notification"
+    print("  [PASS] 审查通过且未推送时返回 push_notification")
 
 
 def test_push_notification_with_briefing():
@@ -109,7 +113,7 @@ def test_push_notification_with_briefing():
         "briefing": {
             "title": "简报",
             "summary": "摘要",
-            "categories": [{"name": "科技", "items": [{"id": "1", "title": "test"}]}],
+            "items": [{"id": "1", "title": "test"}],
             "_markdown": "# 简报\n> 摘要",
         },
         "user_id": 1,
@@ -121,10 +125,10 @@ def test_push_notification_with_briefing():
     assert result["push_status"] == "sent"
     call_args = mock_push.call_args
     brief = call_args[1]["brief"]
-    assert "categories" in brief
+    assert "items" in brief
     assert "markdown" in brief
     assert brief["markdown"] == "# 简报\n> 摘要"
-    print(f"  [PASS] 推送成功，包含 categories 和 markdown")
+    print(f"  [PASS] 推送成功，包含 items 和 markdown")
 
 
 def test_push_notification_fallback():
@@ -162,13 +166,17 @@ def test_update_memory():
         "collected_items": [{"id": "1"}],
         "push_status": "sent",
     }
-    with unittest.mock.patch("agents.main_agent.db_write") as mock_db:
-        with unittest.mock.patch("agents.main_agent.VectorStore") as MockVS:
-            with unittest.mock.patch("agents.main_agent.EmbeddingModel") as MockEmb:
-                mock_emb = unittest.mock.MagicMock()
-                mock_emb.encode_single.return_value = [0.1] * 384
-                MockEmb.return_value = mock_emb
-                result = ma.update_memory_node(state)
+    with unittest.mock.patch.object(ma, "_get_db_path", return_value="mock.db"):
+        with unittest.mock.patch("models.database.Database") as MockDB:
+            with unittest.mock.patch.object(ma, "add_memory", return_value={"log_id": 1}):
+                with unittest.mock.patch("agents.main_agent.VectorStore") as MockVS:
+                    with unittest.mock.patch("agents.main_agent.EmbeddingModel") as MockEmb:
+                        mock_db = MockDB.return_value
+                        mock_db.insert_run_log.return_value = 1
+                        mock_emb = unittest.mock.MagicMock()
+                        mock_emb.encode_single.return_value = [0.1] * 384
+                        MockEmb.return_value = mock_emb
+                        result = ma.update_memory_node(state)
 
     assert result["status"] == "completed"
     assert "execution_log" in result
@@ -195,7 +203,7 @@ if __name__ == "__main__":
         test_coordinator_reflect_pass,
         test_coordinator_reflect_issues,
         test_coordinator_reflect_contradictions,
-        test_should_push_now,
+        test_should_push_after_review,
         test_push_notification_with_briefing,
         test_push_notification_fallback,
         test_update_memory,

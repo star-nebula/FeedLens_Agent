@@ -230,8 +230,21 @@ def _clean_summary(text: str, max_chars: int = 200) -> str:
     return cleaned
 
 
-def _backfill_briefing_items(briefing: Dict[str, Any], item_index: Dict[str, Dict[str, Any]]) -> None:
+def _iter_briefing_items(briefing: Dict[str, Any]):
+    """Yield items from both current flat output and legacy category output."""
     for item in briefing.get("items", []):
+        if isinstance(item, dict):
+            yield item
+    for category in briefing.get("categories", []):
+        if not isinstance(category, dict):
+            continue
+        for item in category.get("items", []):
+            if isinstance(item, dict):
+                yield item
+
+
+def _backfill_briefing_items(briefing: Dict[str, Any], item_index: Dict[str, Dict[str, Any]]) -> None:
+    for item in _iter_briefing_items(briefing):
         item_id = item.get("id", "")
         orig = item_index.get(item_id)
         if not orig:
@@ -334,29 +347,26 @@ def _render_markdown(briefing: Dict[str, Any]) -> str:
         summary = _clean_summary(summary, max_chars=150)
         lines.append(f"> {summary}")
         lines.append("")
-    for item in briefing.get("items", []):
-        # 条目标题（粗体）
+    def render_item(item: Dict[str, Any]) -> None:
         lines.append(f"**{item.get('title', '')}**")
         lines.append("")
-        # 摘要
         item_summary = item.get('summary', '')
         if item_summary:
-            # 🔧 渲染时再次清洗截断（最后一道防线）
             item_summary = _clean_summary(item_summary, max_chars=200)
             lines.append(f"摘要: {item_summary}")
             lines.append("")
-        # 链接
         url = item.get("url", "")
         if url:
             lines.append(f"链接: {url}")
             lines.append("")
-        # 元信息行
         meta_parts = []
         meta_parts.append(f"来源: {item.get('source', 'unknown')}")
         pub_time = _format_datetime(item.get('published_at', ''))
         meta_parts.append(f"时间: {pub_time}" if pub_time else "时间: 未知")
         meta_parts.append(f"重要性: {_format_importance(item.get('importance', 0.5))}")
-        score = item.get('final_score') or item.get('score')
+        score = item.get('final_score')
+        if score is None:
+            score = item.get('score')
         if score is not None:
             try:
                 score_val = float(score)
@@ -365,6 +375,32 @@ def _render_markdown(briefing: Dict[str, Any]) -> str:
                 pass
         lines.append(f"- {' | '.join(meta_parts)}")
         lines.append("")
+
+    flat_items = briefing.get("items", [])
+    for item in flat_items:
+        if isinstance(item, dict):
+            render_item(item)
+
+    for category in briefing.get("categories", []):
+        if not isinstance(category, dict):
+            continue
+        category_items = [item for item in category.get("items", []) if isinstance(item, dict)]
+        if not category_items:
+            continue
+        category_name = category.get("name", "其他")
+        declared_count = category.get("count", len(category_items))
+        lines.append(f"## {category_name} ({declared_count}条)")
+        lines.append("")
+        main_item = category_items[0]
+        render_item(main_item)
+        similar_items = category_items[1:]
+        similar_count = max(len(similar_items), int(main_item.get("similar_count", 0) or 0))
+        if similar_count > 0:
+            lines.append(f"还有 {similar_count} 篇类似报道:")
+            for similar_item in similar_items:
+                lines.append(f"- {similar_item.get('title', '')}")
+            lines.append("")
+
     lines.append(f"\n---\n*生成时间: {briefing.get('generated_at', '')}*")
     return "\n".join(lines)
 
@@ -628,7 +664,7 @@ def brief_quality_check_node(state: FeedLensState) -> dict:
     quality_detail = {"completeness": 0.0, "relevance": 0.0, "coherence": 0.0, "score": 0.0, "contradictions": []}
 
     # completeness: 硬编码计算
-    all_items = briefing.get("items", [])
+    all_items = list(_iter_briefing_items(briefing))
     total_items_in_brief = len(all_items)
     effective_max = min(len(ranked_items), 10)
     completeness = min(1.0, total_items_in_brief / max(1, effective_max))

@@ -549,8 +549,8 @@ def _rule_based_router_decision(state: FeedLensState) -> dict | None:
     1. plan 非空且未执行 → invoke_sub_agent
     2. plan 已执行但未观察 → observe_results
     3. 已观察、需重试且未达上限 → planner（需要 LLM 重新编排 plan）
-    4. 已观察、不需重试 → coordinator_reflect
-    5. coordinator 审查通过 → push_notification
+    4. 已有综合审查结果 → 根据审查结果推送或重试
+    5. 已观察、不需重试且尚未审查 → coordinator_reflect
     6. push 完成 → update_memory
     7. 兜底 → update_memory
     """
@@ -581,21 +581,21 @@ def _rule_based_router_decision(state: FeedLensState) -> dict | None:
         # 有数据但质量不达标 → 强制收敛到 update_memory
         return {"next_node": "update_memory", "reason": "规则路由：已达重试上限，强制收敛结束"}
 
-    # 4. 已观察，无需重试 → 综合审查
+    # 4. 已有综合审查结果 → 先消费审查结果，避免同一结果反复进入审查节点
+    if coordinator_obs:
+        if coordinator_obs.get("overall_pass"):
+            if push_status in {"sent", "failed"}:
+                return {"next_node": "update_memory", "reason": "规则路由：推送已结束，写入记忆"}
+            return {"next_node": "push_notification", "reason": "规则路由：审查通过，推送简报"}
+        elif react_cycle < 3:
+            return None  # 规则无法覆盖：需要 LLM planner 重新编排 sub_agent_plan
+        elif push_status in {"sent", "failed"}:
+            return {"next_node": "update_memory", "reason": "规则路由：推送已结束，写入记忆"}
+        return {"next_node": "push_notification", "reason": "规则路由：审查未通过但已达上限，强制推送"}
+
+    # 5. 已观察，无需重试且尚未审查 → 综合审查
     if obs and not obs.get("needs_retry", False):
         return {"next_node": "coordinator_reflect", "reason": "规则路由：进入综合审查"}
-
-    # 5. 综合审查通过 → 推送
-    if coordinator_obs.get("overall_pass") and not push_status:
-        return {"next_node": "push_notification", "reason": "规则路由：审查通过，推送简报"}
-
-    # 6. 综合审查不通过且未达上限 → 需要 LLM 重新编排
-    if coordinator_obs and not coordinator_obs.get("overall_pass", True) and react_cycle < 3:
-        return None  # 规则无法覆盖：需要 LLM planner 重新编排 sub_agent_plan
-
-    # 6b. 综合审查不通过且已达上限 → 强制收敛推送
-    if coordinator_obs and not coordinator_obs.get("overall_pass", True) and react_cycle >= 3:
-        return {"next_node": "push_notification", "reason": "规则路由：审查未通过但已达上限，强制推送"}
 
     # 7. 推送完成 → 记忆写入
     if push_status == "sent":

@@ -15,12 +15,14 @@ import os
 import unittest.mock
 import json
 from datetime import datetime
+from pathlib import Path
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.stdout.reconfigure(encoding="utf-8")
 sys.stderr.reconfigure(encoding="utf-8")
 
-from agents.main_agent import planner_node, should_continue_react, build_main_agent
+import agents.main_agent as ma
+from agents.main_agent import planner_node, build_main_agent
 
 
 def _mock_items(n: int = 5) -> list:
@@ -123,14 +125,16 @@ def test_planner_react_rethink():
 def test_react_continue_under_limit():
     print("\n[test] ReAct — needs_retry=True 且 cycle<3 → 继续")
     state = _mock_state({"react_cycle_count": 1, "observation_result": {"needs_retry": True}})
-    assert should_continue_react(state) == "planner"
+    result = ma.router_node(state)
+    assert result["router_decision"]["next_node"] == "planner"
     print("  [PASS] 继续执行 planner")
 
 
 def test_react_stop_at_limit():
     print("\n[test] ReAct — needs_retry=False → 结束")
     state = _mock_state({"react_cycle_count": 2, "observation_result": {"needs_retry": False}})
-    assert should_continue_react(state) == "coordinator_reflect"
+    result = ma.router_node(state)
+    assert result["router_decision"]["next_node"] == "coordinator_reflect"
     print("  [PASS] 进入 coordinator_reflect")
 
 
@@ -152,70 +156,115 @@ def test_dedup_threshold_config():
 
 def test_full_pipeline():
     print("\n[test] 全链路端到端（主 Agent StateGraph + 全部 mock）")
-    items = _mock_items(3)
-    state = _mock_state({"collected_items": items, "goal_text": "关注 AI 技术进展"})
+    items = _mock_items(10)
+    state = _mock_state({"goal_text": "关注 AI 技术进展"})
+    original_notifications = Path("data/notifications.jsonl")
+    notification_lines_before = len(original_notifications.read_text(encoding="utf-8").splitlines())
+    push_mock = unittest.mock.MagicMock(return_value=True)
 
-    mock_llm = unittest.mock.MagicMock()
-    mock_llm.chat.return_value = {"content": '{"topics":["AI"],"keywords":["大模型"],"preferred_sources":[]}'}
+    class FakeLLM:
+        def chat(self, messages, **kwargs):
+            text = "\n".join(message.get("content", "") for message in messages)
+            if "提取结构化信息" in text:
+                return {
+                    "content": '{"topics":["AI"],"keywords":["大模型"],"preferred_sources":[]}'
+                }
+            return {
+                "content": (
+                    '{"sub_agent_plan":['
+                    '{"agent":"Collection","params":{}},'
+                    '{"agent":"Ranking","params":{}},'
+                    '{"agent":"Briefing","params":{}}],'
+                    '"reason":"离线回归测试","push_immediate":false}'
+                )
+            }
 
-    mock_push_client = unittest.mock.MagicMock()
-    mock_push_client.__enter__ = unittest.mock.MagicMock(return_value=mock_push_client)
-    mock_push_client.__exit__ = unittest.mock.MagicMock(return_value=None)
-    mock_push_client.push.return_value = True
+    class FakeEmbedding:
+        def encode(self, texts):
+            return unittest.mock.MagicMock(tolist=lambda: [[0.1] * 384 for _ in texts])
 
-    mock_vs = unittest.mock.MagicMock()
-    mock_vs.persist_dir = "mock_chroma"
-    mock_vs.chroma_embedding_fn = None
-    mock_vs.client.get_or_create_collection.return_value.query.return_value = {
-        "ids": [[]], "documents": [[]], "metadatas": [[]], "distances": [[]],
-    }
+    class AgentWrapper:
+        def __init__(self, fn):
+            self._fn = fn
 
-    mock_emb = unittest.mock.MagicMock()
-    mock_emb.encode.return_value = unittest.mock.MagicMock()
-    mock_emb.encode.return_value.tolist.return_value = [0.1] * 384
-    mock_emb.encode_single.return_value = [0.1] * 384
+        def invoke(self, current_state):
+            return self._fn(current_state)
+
+    def collection_result(current_state):
+        return {"collected_items": items}
+
+    def ranking_result(current_state):
+        ranked = [{**item, "_score": 0.8} for item in items]
+        return {
+            "ranked_items": ranked,
+            "ranking_detail": {"top_score": 0.8, "total_items": len(ranked)},
+            "item_relations": [],
+        }
+
+    def briefing_result(current_state):
+        briefing = {
+            "title": "离线回归简报",
+            "summary": "受控 mock 数据",
+            "generated_at": datetime.now().isoformat(),
+            "items": [
+                {"id": item["id"], "title": item["title"], "summary": item["summary"]}
+                for item in items
+            ],
+            "_markdown": "# 离线回归简报",
+        }
+        return {
+            "briefing": briefing,
+            "briefing_result": {"briefing": briefing, "brief_quality": 0.9},
+            "brief_quality": 0.9,
+            "quality_detail": {"score": 0.9},
+        }
+
+    def update_memory_result(current_state):
+        return {"status": "completed", "execution_log": {"mock": True}}
 
     patches = [
-        unittest.mock.patch("agents.main_agent._get_llm_provider", return_value=mock_llm),
-        unittest.mock.patch("agents.main_agent._get_db_path", return_value="mock.db"),
-        unittest.mock.patch("agents.main_agent.db_read", return_value=[]),
-        unittest.mock.patch("agents.main_agent.db_write", return_value=True),
-        unittest.mock.patch("agents.main_agent.PushMCPClient", return_value=mock_push_client),
-        unittest.mock.patch("agents.main_agent.VectorStore", return_value=mock_vs),
-       unittest.mock.patch("agents.main_agent.EmbeddingModel", return_value=mock_emb),
-       unittest.mock.patch("agents.collection_agent._get_llm_provider", return_value=mock_llm),
-        unittest.mock.patch("agents.collection_agent.load_config", return_value={}),
-        unittest.mock.patch("agents.ranking_agent.load_config", return_value={}),
-        unittest.mock.patch("agents.collection_agent.SearchMCPClient", return_value=unittest.mock.MagicMock()),
-        unittest.mock.patch("agents.collection_agent.fetch_rss", return_value=[]),
-        unittest.mock.patch("agents.collection_agent.enrich_metadata", return_value=[]),
-        unittest.mock.patch("agents.collection_agent.normalize_items", return_value=[]),
-        unittest.mock.patch("agents.collection_agent._get_rss_sources", return_value=[]),
-        unittest.mock.patch("agents.collection_agent._get_search_query", return_value="AI"),
-       unittest.mock.patch("agents.ranking_agent._get_llm_provider", return_value=mock_llm),
-        unittest.mock.patch("agents.ranking_agent._get_vector_store", return_value=mock_vs),
-        unittest.mock.patch("agents.ranking_agent._get_embedding_model", return_value=mock_emb),
-        unittest.mock.patch("agents.briefing_agent._get_llm_provider", return_value=mock_llm),
-        unittest.mock.patch("utils.embedding.EmbeddingModel", return_value=mock_emb),
+        unittest.mock.patch.object(ma, "_get_llm_provider", return_value=FakeLLM()),
+        unittest.mock.patch.object(ma, "db_read", return_value=[]),
+        unittest.mock.patch("models.database.Database"),
+        unittest.mock.patch.object(ma, "EmbeddingModel", return_value=FakeEmbedding()),
+        unittest.mock.patch.object(ma, "get_context", return_value={"episodic": [], "long_term": []}),
+        unittest.mock.patch.object(ma, "add_memory", return_value={"ok": True}),
+        unittest.mock.patch.object(
+            ma, "build_collection_agent", return_value=AgentWrapper(collection_result)
+        ),
+        unittest.mock.patch.object(
+            ma, "build_ranking_agent", return_value=AgentWrapper(ranking_result)
+        ),
+        unittest.mock.patch.object(
+            ma, "build_briefing_agent", return_value=AgentWrapper(briefing_result)
+        ),
+        unittest.mock.patch.object(ma, "update_memory_node", side_effect=update_memory_result),
+        unittest.mock.patch("tools.mcp_client.push_notification", push_mock),
     ]
 
-    for p in patches:
-        p.start()
+    for patcher in patches:
+        patcher.start()
     try:
-        agent = build_main_agent()
-        result = agent.invoke(state)
+        result = build_main_agent().invoke(state)
     finally:
-        for p in patches:
-            p.stop()
+        for patcher in reversed(patches):
+            patcher.stop()
 
-    assert result.get("status") in ["running", "completed"], f"status: {result.get('status')}"
-    assert "push_status" in result
-    assert "execution_log" in result or "coordinator_observation" in result
-
-    sg = result.get("structured_goal", {})
-    ranked = result.get("ranked_items", [])
-    push = result.get("push_status", "?")
-    print(f"  [PASS] 全链路完成: push_status={push}, ranked_items={len(ranked)}, topics={sg.get('topics', [])}")
+    notification_lines_after = len(original_notifications.read_text(encoding="utf-8").splitlines())
+    history = result.get("router_history", [])
+    history_nodes = [entry.get("next_node") for entry in history]
+    assert result["status"] == "completed"
+    assert result["push_status"] == "sent"
+    push_mock.assert_called_once()
+    assert notification_lines_after == notification_lines_before
+    assert history_nodes.count("push_notification") == 1
+    assert len(history_nodes) >= 2
+    assert history_nodes[-2:] == ["push_notification", "update_memory"]
+    print(
+        f"  [PASS] 全链路完成: push_status={result['push_status']}, "
+        f"ranked_items={len(result.get('ranked_items', []))}, "
+        f"router={history_nodes}"
+    )
 
 
 def main():

@@ -109,6 +109,7 @@ def test_execution_logs():
         print("  [PASS] execution_logs 记录正确")
 
     finally:
+        db.close()
         os.unlink(temp_db_path)
 
 
@@ -150,6 +151,7 @@ def test_run_logs():
         print("  [PASS] run_logs 记录正确")
 
     finally:
+        db.close()
         os.unlink(temp_db_path)
 
 
@@ -286,6 +288,7 @@ def test_cleanup_old_data():
         print("  [PASS] 30 天数据清理正确")
 
     finally:
+        db.close()
         os.unlink(temp_db_path)
 
 

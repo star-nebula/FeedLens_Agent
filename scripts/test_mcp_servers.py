@@ -92,7 +92,7 @@ def main():
     print("\n[info] 启动 search_server.py (SSE :8100)...")
     proc = subprocess.Popen(
         [sys.executable, "-m", "mcp_servers.search_server"],
-        cwd="E:\\BaiduSyncdisk\\Project\\heima-lesson\\LLM_Projects\\FeedLens_Agent",
+        cwd="E:\\Projects\\lab\\feedlens",
         stdout=subprocess.PIPE,
         stderr=subprocess.PIPE,
     )

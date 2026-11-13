@@ -17,7 +17,7 @@ from html import unescape
 
 import httpx
 from bs4 import BeautifulSoup
-from mcp.server.fastmcp import FastMCP
+from mcp_servers.compat import FastMCP
 
 
 # 创建 MCP 服务器实例

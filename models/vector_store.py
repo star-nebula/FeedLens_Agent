@@ -360,6 +360,13 @@ class VectorStore:
                 pass
         del self.client
         self.client = None
+        type(self)._instances.pop(os.path.abspath(self.persist_dir), None)
+        self._singleton_initialized = False
+        try:
+            from chromadb.api.client import SharedSystemClient
+            SharedSystemClient.clear_system_cache()
+        except Exception:
+            pass
         import gc
         gc.collect()
 

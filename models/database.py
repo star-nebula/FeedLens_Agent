@@ -73,6 +73,23 @@ class Database:
             else:
                 conn.close()
 
+    def close(self):
+        """关闭当前实例持有的全部池化连接。"""
+        with self._pool_lock:
+            connections = self._connection_pool
+            self._connection_pool = []
+        for conn in connections:
+            try:
+                conn.close()
+            except sqlite3.Error:
+                pass
+
+    def __del__(self):
+        try:
+            self.close()
+        except Exception:
+            pass
+
     @contextmanager
     def get_connection(self):
         """获取数据库连接（上下文管理器，自动提交/回滚）。"""

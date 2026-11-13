@@ -10,12 +10,12 @@ import unittest.mock
 from datetime import datetime
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+sys.stdout.reconfigure(encoding="utf-8")
+sys.stderr.reconfigure(encoding="utf-8")
 
-from langgraph.graph import END
 from agents.briefing_agent import (
     generate_briefing_node,
     brief_quality_check_node,
-    should_retry_brief,
     _group_by_category,
     _render_markdown,
     _check_contradiction,
@@ -46,9 +46,11 @@ def _make_items(n: int = 5) -> list:
             "title": f"测试新闻标题 {i}",
             "summary": f"这是第 {i} 条新闻的摘要内容",
             "source": "test_source",
+            "url": f"https://example.com/item/{i}",
             "published_at": now,
             "importance": 3 + (i % 3),
             "category": ["科技", "商业", "社会", "其他"][i % 4],
+            "_score": 0.8,
         }
         for i in range(1, n + 1)
     ]
@@ -61,7 +63,7 @@ class TestBriefingAgent(unittest.TestCase):
         """BRIEFING_SCHEMA 存在且格式正确"""
         self.assertIn("title", BRIEFING_SCHEMA["properties"])
         self.assertIn("summary", BRIEFING_SCHEMA["properties"])
-        self.assertIn("categories", BRIEFING_SCHEMA["properties"])
+        self.assertIn("items", BRIEFING_SCHEMA["properties"])
         self.assertIn("required", BRIEFING_SCHEMA)
         print("[PASS] BRIEFING_SCHEMA 存在且格式正确")
 
@@ -115,14 +117,10 @@ class TestBriefingAgent(unittest.TestCase):
         valid_json = json.dumps({
             "title": "AI 技术每日简报",
             "summary": "今日 AI 领域重要进展汇总",
-            "categories": [
-                {"name": "科技", "items": [
-                    {"id": "item_1", "title": "AI 重大突破", "summary": "某AI公司发布新模型", "source": "src1", "published_at": "2024-01-01", "importance": 4},
-                    {"id": "item_2", "title": "相关报道", "summary": "相关", "source": "src2", "published_at": "2024-01-01", "importance": 3},
-                ]},
-                {"name": "商业", "items": [
-                    {"id": "item_3", "title": "AI 融资新闻", "summary": "某AI公司获投", "source": "src3", "published_at": "2024-01-02", "importance": 3},
-                ]},
+            "items": [
+                {"id": "item_1", "title": "AI 重大突破", "summary": "某AI公司发布新模型", "source": "src1", "published_at": "2024-01-01", "importance": 4},
+                {"id": "item_2", "title": "相关报道", "summary": "相关", "source": "src2", "published_at": "2024-01-01", "importance": 3},
+                {"id": "item_3", "title": "AI 融资新闻", "summary": "某AI公司获投", "source": "src3", "published_at": "2024-01-02", "importance": 3},
             ],
             "generated_at": "2024-01-01T12:00:00",
         }, ensure_ascii=False)
@@ -136,19 +134,15 @@ class TestBriefingAgent(unittest.TestCase):
         self.assertEqual(briefing["title"], "AI 技术每日简报")
         self.assertEqual(briefing["summary"], "今日 AI 领域重要进展汇总")
         self.assertIn("_markdown", briefing)
-        # categories 结构验证
-        cats = briefing.get("categories", [])
-        self.assertGreater(len(cats), 0, "categories 不应为空")
-        for cat in cats:
-            if cat["items"]:
-                self.assertIn("similar_count", cat["items"][0], "category {} 主条目缺少 similar_count".format(cat["name"]))
+        items = briefing.get("items", [])
+        self.assertEqual(len(items), 3, "简报应保留全部 3 个条目")
+        self.assertTrue(all(item.get("id") for item in items), "每个条目应保留 id")
         # Markdown 内容验证
         md = briefing["_markdown"]
         self.assertIn("AI 技术每日简报", md)
         self.assertIn("AI 重大突破", md)
-        cats = briefing.get("categories", [])
         print(f"[PASS] 有条目时生成简报: {briefing.get('title', '')}")
-        print(f"  categories: {[c['name'] for c in cats]}, items: {sum(len(c['items']) for c in cats)}条")
+        print(f"  items: {len(items)} 条")
 
     def test_generate_briefing_llm_failure(self):
         """LLM 调用失败时触发 fallback 简报（不抛异常）"""
@@ -162,7 +156,7 @@ class TestBriefingAgent(unittest.TestCase):
         self.assertIn("title", briefing)
         self.assertIn("_markdown", briefing)
         self.assertNotEqual(briefing.get("title"), "暂无内容", "fallback 简报应有标题")
-        self.assertGreater(len(briefing.get("categories", [])), 0, "fallback 简报应有 categories")
+        self.assertGreater(len(briefing.get("items", [])), 0, "fallback 简报应有 items")
         print("[PASS] LLM 失败时正确触发 fallback 简报")
 
     def test_quality_check_basic(self):
@@ -171,20 +165,20 @@ class TestBriefingAgent(unittest.TestCase):
             "briefing": {
                 "title": "测试简报",
                 "summary": "测试摘要",
-                "categories": [
-                    {
-                        "name": "科技",
-                        "items": [
-                            {"id": "item_1", "title": "测试标题", "summary": "测试摘要", "published_at": "2024-01-01"},
-                            {"id": "item_2", "title": "另一个标题", "summary": "另一个摘要", "published_at": "2024-01-08"},
-                        ]
-                    }
+                "items": [
+                    {"id": "item_1", "title": "测试标题", "summary": "测试摘要", "published_at": "2024-01-01"},
+                    {"id": "item_2", "title": "另一个标题", "summary": "另一个摘要", "published_at": "2024-01-08"},
                 ]
             },
             "ranked_items": [{"id": "item_1"}, {"id": "item_2"}],
             "goal_text": "测试目标",
         })
-        result = brief_quality_check_node(state)
+        mock_llm = unittest.mock.MagicMock()
+        mock_llm.chat.return_value = {
+            "content": json.dumps({"relevance": [0.9, 0.8], "contradictions": []})
+        }
+        with unittest.mock.patch("agents.briefing_agent._get_llm_provider", return_value=mock_llm):
+            result = brief_quality_check_node(state)
 
         self.assertIn("brief_quality", result)
         self.assertIn("quality_detail", result)
@@ -208,30 +202,6 @@ class TestBriefingAgent(unittest.TestCase):
         item4 = {"id": "d", "published_at": "2024-01-03T00:00:00", "importance": 3}
         self.assertFalse(_check_contradiction(item3, item4))
         print("[PASS] 矛盾检测逻辑正确")
-
-    def test_should_retry_brief(self):
-        """质量 < 0.7 且 retry < 2 应重试"""
-        # 质量低，应重试
-        state1 = _mock_state({
-            "brief_quality": 0.5,
-            "briefing_result": {"retry_count": 0},
-        })
-        self.assertEqual(should_retry_brief(state1), "generate_briefing")
-
-        # 质量高，不重试
-        state2 = _mock_state({
-            "brief_quality": 0.8,
-            "briefing_result": {"retry_count": 0},
-        })
-        self.assertEqual(should_retry_brief(state2), END)
-
-        # 质量低但已重试2次，不重试
-        state3 = _mock_state({
-            "brief_quality": 0.5,
-            "briefing_result": {"retry_count": 2},
-        })
-        self.assertEqual(should_retry_brief(state3), END)
-        print("[PASS] should_retry_brief 逻辑正确")
 
     def test_parse_json_response(self):
         """JSON 解析正确处理各种输入格式"""
@@ -272,7 +242,8 @@ class TestBriefingAgent(unittest.TestCase):
         self.assertIn("# 测试简报", md)
         self.assertIn("> 这是测试摘要", md)
         self.assertIn("## 科技", md)
-        self.assertIn("### 主条目", md)
+        self.assertIn("**主条目**", md)
+        self.assertNotIn("###", md)
         self.assertIn("还有 2 篇类似报道", md)
         self.assertIn("其他条目1", md)
         print("[PASS] Markdown 渲染正确")
@@ -280,9 +251,8 @@ class TestBriefingAgent(unittest.TestCase):
 
 
 
-    def test_full_workflow(self):
-        """端到端 StateGraph 工作流（generate -> quality_check -> retry -> done）"""
-        from agents.briefing_agent import build_briefing_agent
+    def test_generate_and_quality_workflow(self):
+        """当前节点工作流：generate_briefing_node → brief_quality_check_node。"""
         items = _make_items(5)
         state = _mock_state({"ranked_items": items})
 
@@ -290,25 +260,35 @@ class TestBriefingAgent(unittest.TestCase):
         valid_json = json.dumps({
             "title": "工作流测试简报",
             "summary": "全流程验证",
-            "categories": [
-                {"name": "科技", "items": [
-                    {"id": "item_1", "title": "测试", "summary": "测试", "source": "s1", "published_at": "2024-01-01", "importance": 3},
-                ]},
+            "items": [
+                {
+                    "id": item["id"],
+                    "title": item["title"],
+                    "summary": item["summary"],
+                    "source": "s1",
+                    "published_at": "2024-01-01",
+                    "importance": 3,
+                }
+                for item in items
             ],
             "generated_at": "2024-01-01T12:00:00",
         }, ensure_ascii=False)
-        mock_llm.chat.return_value = {"content": valid_json}
+        mock_llm.chat.side_effect = [
+            {"content": valid_json},
+            {"content": json.dumps({"relevance": [0.9] * len(items), "contradictions": []})},
+        ]
 
         with unittest.mock.patch("agents.briefing_agent._get_llm_provider", return_value=mock_llm):
-            agent = build_briefing_agent()
-            result = agent.invoke(state)
+            generated = generate_briefing_node(state)
+            quality_input = {**state, **generated}
+            result = brief_quality_check_node(quality_input)
 
-        self.assertIn("briefing", result)
+        self.assertIn("briefing", generated)
         self.assertIn("brief_quality", result)
-        self.assertGreater(result["brief_quality"], 0, "brief_quality 应 > 0")
+        self.assertGreaterEqual(result["brief_quality"], 0.7, "brief_quality 应达到阈值")
         quality = result.get("brief_quality", 0)
         retry = result.get("briefing_result", {}).get("retry_count", 0)
-        print(f"[PASS] 端到端工作流: quality={quality:.2f}, retry={retry}")
+        print(f"[PASS] generate + quality 工作流: quality={quality:.2f}, retry={retry}")
 
 def run_tests():
     print("=" * 50)

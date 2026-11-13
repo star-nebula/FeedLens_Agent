@@ -16,6 +16,7 @@ Usage:
 import sys
 import os
 import asyncio
+import unittest.mock
 from datetime import datetime
 
 sys.stdout.reconfigure(encoding='utf-8')
@@ -27,10 +28,10 @@ if PROJECT_ROOT not in sys.path:
 
 from agents.ranking_agent import (
     build_ranking_agent,
+    run_ranking_agent,
     vector_search_node,
     deduplicate_node,
     rank_items_node,
-    should_rerank,
 )
 from agents.state import FeedLensState
 
@@ -93,6 +94,22 @@ def make_test_items(count: int = 5, add_duplicates: bool = False) -> list:
     return items
 
 
+class FakeEmbeddingModel:
+    def __init__(self, duplicates: bool = False):
+        self.duplicates = duplicates
+
+    def encode(self, documents):
+        vectors = []
+        for index, document in enumerate(documents):
+            if self.duplicates and "AI Agent 技术最新进展" in document:
+                vector = [1.0] + [0.0] * 383
+            else:
+                vector = [0.0] * 384
+                vector[index % 384] = 1.0
+            vectors.append(vector)
+        return unittest.mock.MagicMock(tolist=lambda: vectors)
+
+
 # ============================================================
 # 测试用例
 # ============================================================
@@ -122,7 +139,12 @@ def test_vector_search_node():
 
     state = make_state()
     try:
-        result = vector_search_node(state)
+        mock_vs = unittest.mock.MagicMock()
+        mock_vs.persist_dir = "mock_chroma"
+        with unittest.mock.patch("agents.ranking_agent._get_vector_store", return_value=mock_vs):
+            with unittest.mock.patch("agents.ranking_agent.vector_search", return_value=[]):
+                with unittest.mock.patch("agents.ranking_agent.db_read", return_value=[]):
+                    result = vector_search_node(state)
         prefs = result.get("user_preferences", [])
         feedback = result.get("feedback_history", [])
         print(f"✓ 检索完成: preferences={len(prefs)}, feedback={len(feedback)}")
@@ -143,7 +165,14 @@ def test_deduplicate_node_basic():
     items = make_test_items(count=5, add_duplicates=False)
     state = make_state(collected_items=items)
     try:
-        result = deduplicate_node(state)
+        with unittest.mock.patch("agents.ranking_agent._get_vector_store"):
+            with unittest.mock.patch(
+                "agents.ranking_agent._get_embedding_model",
+                return_value=FakeEmbeddingModel(),
+            ):
+                with unittest.mock.patch("agents.ranking_agent._get_llm_provider"):
+                    with unittest.mock.patch("agents.ranking_agent.db_write", return_value=1):
+                        result = deduplicate_node(state)
         deduped = result.get("collected_items", [])
         relations = result.get("item_relations", [])
         print(f"✓ 去重完成: {len(deduped)} 条保留, {len(relations)} 对去重")
@@ -166,7 +195,14 @@ def test_deduplicate_node_with_duplicates():
     items = make_test_items(count=6, add_duplicates=True)
     state = make_state(collected_items=items)
     try:
-        result = deduplicate_node(state)
+        with unittest.mock.patch("agents.ranking_agent._get_vector_store"):
+            with unittest.mock.patch(
+                "agents.ranking_agent._get_embedding_model",
+                return_value=FakeEmbeddingModel(duplicates=True),
+            ):
+                with unittest.mock.patch("agents.ranking_agent._get_llm_provider"):
+                    with unittest.mock.patch("agents.ranking_agent.db_write", return_value=1):
+                        result = deduplicate_node(state)
         deduped = result.get("collected_items", [])
         relations = result.get("item_relations", [])
         print(f"✓ 去重完成: {len(deduped)} 条保留, {len(relations)} 对去重")
@@ -226,46 +262,23 @@ def test_rank_items_node():
         return False
 
 
-def test_should_rerank():
-    """测试 should_rerank 条件边逻辑。"""
+def test_ranking_agent_wrapper():
+    """验证当前兼容 wrapper 指向 run_ranking_agent。"""
     print("\n" + "=" * 60)
-    print("[test] should_rerank - 条件边逻辑")
+    print("[test] build_ranking_agent - wrapper")
     print("=" * 60)
-
-    # 测试1: 少于3条 → 标记需重新采集
-    state = make_state(collected_items=[], ranking_detail={"top_score": 0.8})
-    assert should_rerank(state) == "__end__"
-    print("✓ 0 条 → END (标记需重新采集)")
-
-    # 测试2: 2条 → 标记需重新采集
-    state = make_state(collected_items=[{}, {}], ranking_detail={"top_score": 0.8})
-    assert should_rerank(state) == "__end__"
-    print("✓ 2 条 → END (标记需重新采集)")
-
-    # 测试3: 3条但分低 → 调参重排
-    state = make_state(collected_items=[{}, {}, {}], ranking_detail={"top_score": 0.2})
-    assert should_rerank(state) == "rank_items"
-    print("✓ 3 条, score=0.2 → rank_items")
-
-    # 测试4: 3条且分高 → Done
-    state = make_state(collected_items=[{}, {}, {}], ranking_detail={"top_score": 0.6})
-    assert should_rerank(state) == "__end__"
-    print("✓ 3 条, score=0.6 → END")
-
-    # 测试5: 10条且分高 → Done
-    state = make_state(collected_items=[{} for _ in range(10)], ranking_detail={"top_score": 0.5})
-    assert should_rerank(state) == "__end__"
-    print("✓ 10 条, score=0.5 → END")
+    agent = build_ranking_agent()
+    assert hasattr(agent, "invoke")
+    assert agent._fn == run_ranking_agent
+    print("✓ wrapper 指向当前 run_ranking_agent")
     return True
 
 
-async def test_full_workflow():
-    """测试完整工作流。"""
+def test_full_workflow():
+    """测试当前去重→排序节点工作流，不依赖外部模型或真实数据库。"""
     print("\n" + "=" * 60)
     print("[test] 完整工作流集成测试")
     print("=" * 60)
-
-    agent = build_ranking_agent()
 
     items = make_test_items(count=8, add_duplicates=True)
     state = make_state(
@@ -274,7 +287,16 @@ async def test_full_workflow():
     )
 
     try:
-        result = await agent.ainvoke(state)
+        with unittest.mock.patch("agents.ranking_agent._get_vector_store"):
+            with unittest.mock.patch(
+                "agents.ranking_agent._get_embedding_model",
+                return_value=FakeEmbeddingModel(duplicates=True),
+            ):
+                with unittest.mock.patch("agents.ranking_agent._get_llm_provider"):
+                    with unittest.mock.patch("agents.ranking_agent.db_write", return_value=1):
+                        with unittest.mock.patch("agents.ranking_agent.db_read", return_value=[]):
+                            deduped = deduplicate_node(state)
+                            result = rank_items_node({**state, **deduped})
         ranked = result.get("ranked_items", [])
         relations = result.get("item_relations", [])
         detail = result.get("ranking_detail", {})
@@ -306,8 +328,8 @@ async def main():
     results.append(("deduplicate_node_with_duplicates", test_deduplicate_node_with_duplicates()))
     results.append(("deduplicate_node_empty", test_deduplicate_node_empty()))
     results.append(("rank_items_node", test_rank_items_node()))
-    results.append(("should_rerank", test_should_rerank()))
-    results.append(("full_workflow", await test_full_workflow()))
+    results.append(("ranking_agent_wrapper", test_ranking_agent_wrapper()))
+    results.append(("full_workflow", test_full_workflow()))
 
     print("\n" + "=" * 60)
     print("[summary] 测试结果汇总")

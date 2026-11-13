@@ -18,6 +18,8 @@ Usage:
 import sys
 import os
 import json
+import tempfile
+from pathlib import Path
 
 sys.stdout.reconfigure(encoding='utf-8')
 sys.stderr.reconfigure(encoding='utf-8')
@@ -86,27 +88,26 @@ def test_db_read_write():
     print("[test] db_read / db_write - SQLite 读写")
     print("=" * 60)
 
-    test_db_path = "data/test_fc_tools.db"
-
-    try:
+    with tempfile.TemporaryDirectory(prefix="feedlens-fc-db-") as temp_dir:
+        test_db_path = str(Path(temp_dir) / "test_fc_tools.db")
         db = Database(test_db_path)
-        db.init_schema()
+        try:
+            db.init_schema()
 
-        write_result = db_write(test_db_path, "INSERT INTO sources (url, name) VALUES (?, ?)", ["http://test.com", "测试源"])
-        print(f"✓ 写入成功，影响行数: {write_result}")
+            write_result = db_write(test_db_path, "INSERT INTO sources (url, name) VALUES (?, ?)", ["http://test.com", "测试源"])
+            print(f"✓ 写入成功，影响行数: {write_result}")
 
-        read_result = db_read(test_db_path, "SELECT * FROM sources WHERE name = ?", ["测试源"])
-        print(f"✓ 读取成功，返回 {len(read_result)} 条")
-        if read_result:
-            print(f"  结果: id={read_result[0]['id']}, url={read_result[0]['url']}")
+            read_result = db_read(test_db_path, "SELECT * FROM sources WHERE name = ?", ["测试源"])
+            print(f"✓ 读取成功，返回 {len(read_result)} 条")
+            if read_result:
+                print(f"  结果: id={read_result[0]['id']}, url={read_result[0]['url']}")
 
-        os.remove(test_db_path)
-        return True
-    except Exception as e:
-        print(f"✗ 失败: {e}")
-        if os.path.exists(test_db_path):
-            os.remove(test_db_path)
-        return False
+            return True
+        except Exception as e:
+            print(f"✗ 失败: {e}")
+            return False
+        finally:
+            db.close()
 
 def test_vector_search_add():
     """测试 ChromaDB 向量工具。"""
@@ -114,26 +115,26 @@ def test_vector_search_add():
     print("[test] vector_search / vector_add - ChromaDB 向量")
     print("=" * 60)
 
-    test_chroma_path = "data/test_chroma"
+    with tempfile.TemporaryDirectory(prefix="feedlens-fc-chroma-") as temp_dir:
+        test_chroma_path = str(Path(temp_dir) / "chroma")
+        try:
+            add_count = vector_add(
+                test_chroma_path,
+                ids=["test_1", "test_2"],
+                documents=["人工智能最新进展", "机器学习算法优化"],
+                metadatas=[{"category": "technology"}, {"category": "technology"}],
+            )
+            print(f"✓ 添加成功，数量: {add_count}")
 
-    try:
-        add_count = vector_add(
-            test_chroma_path,
-            ids=["test_1", "test_2"],
-            documents=["人工智能最新进展", "机器学习算法优化"],
-            metadatas=[{"category": "technology"}, {"category": "technology"}],
-        )
-        print(f"✓ 添加成功，数量: {add_count}")
+            search_result = vector_search(test_chroma_path, "AI 技术", n_results=2)
+            print(f"✓ 检索成功，返回 {len(search_result)} 条")
+            for hit in search_result:
+                print(f"  id={hit['id']}, similarity={hit['similarity']:.4f}")
 
-        search_result = vector_search(test_chroma_path, "AI 技术", n_results=2)
-        print(f"✓ 检索成功，返回 {len(search_result)} 条")
-        for hit in search_result:
-            print(f"  id={hit['id']}, similarity={hit['similarity']:.4f}")
-
-        return True
-    except Exception as e:
-        print(f"✗ 失败: {e}")
-        return False
+            return True
+        except Exception as e:
+            print(f"✗ 失败: {e}")
+            return False
 
 def test_deduplicate():
     """测试向量去重工具。"""
@@ -141,47 +142,42 @@ def test_deduplicate():
     print("[test] deduplicate - 向量去重")
     print("=" * 60)
 
-    test_chroma_path = "data/test_dedup_chroma"
-
-    try:
+    with tempfile.TemporaryDirectory(prefix="feedlens-fc-dedup-") as temp_dir:
+        test_chroma_path = str(Path(temp_dir) / "chroma")
         vs = VectorStore(persist_dir=test_chroma_path)
-        vs.init_collections()
+        try:
+            vs.init_collections()
 
-        embedding_model = EmbeddingModel()
+            embedding_model = EmbeddingModel()
 
-        test_items = [
-            {"id": "1", "title": "人工智能取得重大突破", "summary": "AI 技术取得了新的进展"},
-            {"id": "2", "title": "人工智能获重大突破", "summary": "人工智能技术取得新进展"},
-            {"id": "3", "title": "Python 编程入门", "summary": "学习 Python 基础语法"},
-        ]
+            test_items = [
+                {"id": "1", "title": "人工智能取得重大突破", "summary": "AI 技术取得了新的进展"},
+                {"id": "2", "title": "人工智能获重大突破", "summary": "人工智能技术取得新进展"},
+                {"id": "3", "title": "Python 编程入门", "summary": "学习 Python 基础语法"},
+            ]
 
-        normalized = normalize_items(test_items)
-        unique_items, duplicate_pairs = deduplicate(
-            normalized, vs, embedding_model, None,
-            threshold_high=0.88,
-            threshold_low=0.70,
-            max_llm_adjudications=0,
-        )
+            normalized = normalize_items(test_items)
+            unique_items, duplicate_pairs = deduplicate(
+                normalized, vs, embedding_model, None,
+                threshold_high=0.88,
+                threshold_low=0.70,
+                max_llm_adjudications=0,
+            )
 
-        print(f"✓ 去重完成，原始 {len(test_items)} 条，去重后 {len(unique_items)} 条")
-        print(f"  去重关系: {len(duplicate_pairs)} 对")
-        for pair in duplicate_pairs:
-            print(f"    {pair['item_a_id']} ↔ {pair['item_b_id']} (sim={pair['similarity_score']:.4f})")
+            print(f"✓ 去重完成，原始 {len(test_items)} 条，去重后 {len(unique_items)} 条")
+            print(f"  去重关系: {len(duplicate_pairs)} 对")
+            for pair in duplicate_pairs:
+                print(f"    {pair['item_a_id']} ↔ {pair['item_b_id']} (sim={pair['similarity_score']:.4f})")
 
-        vs.close()
-        import shutil
-        shutil.rmtree(test_chroma_path)
-        return True
-    except Exception as e:
-        print(f"✗ 失败: {e}")
-        if os.path.exists(test_chroma_path):
+            vs.close()
+            return True
+        except Exception as e:
+            print(f"✗ 失败: {e}")
             try:
                 vs.close()
             except Exception:
                 pass
-            import shutil
-            shutil.rmtree(test_chroma_path)
-        return False
+            return False
 
 def test_enrich_metadata():
     """测试 LLM 元数据增强工具（需配置 API Key）。"""

@@ -385,7 +385,7 @@ content = """<mxfile host="65bd71144e">
 </mxfile>
 """
 
-output_path = r"E:\BaiduSyncdisk\Project\heima-lesson\LLM_Projects\FeedLens_Agent\docs\architecture\FeedLens_Simple_Architecture2.drawio"
+output_path = r"E:\Projects\lab\feedlens\docs\architecture\FeedLens_Simple_Architecture2.drawio"
 with open(output_path, "w", encoding="utf-8") as f:
     f.write(content)
 

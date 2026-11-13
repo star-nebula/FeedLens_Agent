@@ -195,6 +195,20 @@ def test_rule_coordinator_pass_push():
     print(f"  [PASS] 规则路由: {result['next_node']}")
 
 
+def test_rule_coordinator_pass_push_after_observation():
+    """观察无需重试且审查通过 → push_notification，不重复进入审查。"""
+    print("\n[test] router - 规则：观察完成+审查通过→push_notification")
+    state = _mock_state({
+        "observation_result": {"needs_retry": False, "issues": []},
+        "coordinator_observation": {"overall_pass": True, "issues": []},
+        "push_status": "pending",
+    })
+    result = ma._rule_based_router_decision(state)
+    assert result is not None
+    assert result["next_node"] == "push_notification"
+    print(f"  [PASS] 规则路由: {result['next_node']}")
+
+
 def test_rule_coordinator_fail_under_limit():
     """审查不通过未达上限 → None（需 LLM planner）。"""
     print("\n[test] router - 规则：审查不通过未达上限→None(需LLM)")
@@ -424,6 +438,7 @@ if __name__ == "__main__":
         ("规则-needs_retry达上限+有数据→收敛", test_rule_needs_retry_at_limit_converge),
         ("规则-无需重试→coordinator", test_rule_no_retry_coordinator),
         ("规则-审查通过→push", test_rule_coordinator_pass_push),
+        ("规则-观察完成+审查通过→push", test_rule_coordinator_pass_push_after_observation),
         ("规则-审查不通过未达上限→None", test_rule_coordinator_fail_under_limit),
         ("规则-审查不通过达上限→强制推送", test_rule_coordinator_fail_at_limit),
         ("规则-推送完成→update_memory", test_rule_push_sent_update_memory),

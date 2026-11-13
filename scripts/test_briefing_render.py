@@ -1,6 +1,8 @@
 """测试简报渲染修复：统一格式、时间回填、评分显示、类似报道展开"""
 import sys, os, json
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+sys.stdout.reconfigure(encoding="utf-8")
+sys.stderr.reconfigure(encoding="utf-8")
 
 from agents.briefing_agent import _render_markdown, _backfill_briefing_items
 

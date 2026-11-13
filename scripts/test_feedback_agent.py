@@ -56,6 +56,7 @@ def test_record_feedback():
 
 def test_update_preference():
     print("\n[test] update_preference_node")
+    expected_dim = fa._get_embedding_dim()
     mock_conn = unittest.mock.MagicMock()
     mock_conn.execute.return_value.fetchone.return_value = {
         "title": "新能源车新闻",
@@ -69,7 +70,9 @@ def test_update_preference():
     mock_db.get_connection.return_value.__exit__ = unittest.mock.MagicMock(return_value=None)
 
     mock_vs = unittest.mock.MagicMock()
-    mock_vs.chroma_embedding_fn = unittest.mock.MagicMock(return_value=[[0.1] * 384])
+    mock_vs.chroma_embedding_fn = unittest.mock.MagicMock(
+        side_effect=lambda texts: [[0.1] * expected_dim for _ in texts]
+    )
     mock_vs.client.get_or_create_collection.return_value.query.return_value = {
         "ids": [[]],
         "embeddings": [],
@@ -85,7 +88,7 @@ def test_update_preference():
     assert "v_dislike" in result
     assert "keywords" in result
     assert "新能源车" in result["keywords"]
-    assert len(result["v_like"]) == 384
+    assert len(result["v_like"]) == expected_dim
     print(f"  [PASS] EMA 更新完成: keywords={result['keywords']}")
 
 
