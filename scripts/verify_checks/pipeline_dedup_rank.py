@@ -308,8 +308,6 @@ def run(ctx):
         boundary_items.append(entry)
     keep_id, drop_id = boundary_items[0]["id"], boundary_items[1]["id"]
 
-    real_ranking_config = ranking_agent._load_ranking_config
-
     def _patched_load_config():
         """只改底层配置字典，让产品自己的 _load_ranking_config 去读这个键。
 
