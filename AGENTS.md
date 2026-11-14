@@ -16,8 +16,25 @@ streamlit run app.py               # 启动 UI + APScheduler 后台
 
 ## 运行测试
 
+**一键验证（推荐先跑这个）**
+
 ```bash
-# 全 mock，无需外部依赖（推荐先跑这些）
+python scripts/verify.py            # 依赖预检 + 真实数据流 + 18 组回归套件（约 4~5 分钟）
+python scripts/verify.py --fast     # 只跑真实数据流检查（约 20 秒）
+python scripts/verify.py -v         # 展开每项检查的完整输出
+python scripts/verify.py --only dedup
+```
+
+退出码：`0` 全部通过 / `1` 有检查失败（点名 feature + 原始报错）/ `2` inconclusive（缺依赖、环境跑不起来，或 `--only` 一个都没匹配到——**不计为通过**）。
+
+`--only` 的子串同时匹配模块名（`pipeline_dedup_rank`）和 feature 名（`pipeline/dedup-and-rank`），下划线/短横线/斜杠视为等价。
+
+真实数据流检查在 `scripts/verify_checks/`：真的跑 feedparser 解析 fixture、真的用 bge-small-zh 编码、真的写 ChromaDB 和 SQLite，只在 LLM 边界用确定性假 provider。它们不进产品运行路径，所有写入都在临时目录。
+
+**单项回归套件**
+
+```bash
+# 全 mock，无需外部依赖
 python scripts/test_main_agent.py
 python scripts/test_briefing_agent.py
 python scripts/test_feedback_agent.py

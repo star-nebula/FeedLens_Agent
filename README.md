@@ -263,6 +263,8 @@ FeedLens_Agent/
 │   └── config.yaml                # 主配置文件
 ├── scripts/                       # 脚本 + 测试
 │   ├── init_db.py                 # 数据库初始化
+│   ├── verify.py                  # 一键验证入口（python scripts/verify.py）
+│   ├── verify_checks/             # 真实数据流检查（不进产品运行路径）
 │   ├── download_models.py         # Embedding 模型下载
 │   ├── calibrate_dedup.py         # 去重阈值校准工具
 │   ├── test_data/
@@ -423,7 +425,20 @@ data:
 
 ## 运行测试
 
-### Mock 测试（无需外部依赖，推荐先跑）
+### 一键验证（推荐）
+
+```bash
+python scripts/verify.py            # 依赖预检 + 真实数据流 + 18 组回归套件
+python scripts/verify.py --fast     # 只跑真实数据流检查（约 20 秒）
+python scripts/verify.py -v         # 展开每项检查的完整输出
+python scripts/verify.py --only dedup
+```
+
+退出码：`0` 全部通过 / `1` 有检查失败（点名 feature + 原始报错）/ `2` inconclusive（缺依赖、环境跑不起来，或 `--only` 一个都没匹配到，不计为通过）。`--only` 同时匹配模块名和 feature 名，下划线/短横线/斜杠等价。
+
+`scripts/verify_checks/` 下是真实数据流检查：真的解析 RSS fixture、真的用 bge 编码、真的写 ChromaDB 与 SQLite，只在 LLM 边界用确定性假 provider；所有写入都在临时目录，不碰 `data/`。这些检查不进产品运行路径。
+
+### Mock 测试（无需外部依赖）
 
 ```bash
 python scripts/test_main_agent.py          # 主 Agent 完整流程测试

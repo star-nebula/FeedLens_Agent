@@ -254,6 +254,16 @@ def test_rank_items_node():
                 print(f"    [{i+1}] {item['title']} (score={item.get('_score', 0):.4f})")
             assert "_score" in ranked[0], "应有评分字段"
             assert "_score_detail" in ranked[0], "应有评分详情"
+        # 排序结果必须真的按分数降序（去掉 sorted 会在这里红）
+        scores = [item["_score"] for item in ranked]
+        assert scores == sorted(scores, reverse=True), (
+            f"ranked_items 未按 _score 降序: {[round(s, 4) for s in scores]}"
+        )
+        # 条目不能凭空多出来或丢掉
+        assert len(ranked) == len(items), f"排序后条目数应仍为 {len(items)}，实际 {len(ranked)}"
+        assert detail.get("ranked_items") == len(ranked), (
+            f"ranking_detail.ranked_items={detail.get('ranked_items')} 与实际 {len(ranked)} 不符"
+        )
         return True
     except Exception as e:
         print(f"✗ 失败: {e}")
