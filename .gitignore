@@ -34,3 +34,6 @@ Desktop.ini
 # 工具私有记忆与本地设置（已整理进 E:/knowledge/Memory）
 .workbuddy/
 .codebuddy/settings.local.json
+
+# 本机装配：CLAUDE.md 指向 E:/knowledge/GlobalAGENTS.md 的软链，绝不入库
+/CLAUDE.md
