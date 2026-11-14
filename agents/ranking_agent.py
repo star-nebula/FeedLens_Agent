@@ -91,6 +91,28 @@ def _load_preference_vectors(user_id: int) -> tuple:
         return None, None
 
 
+def _load_prescreen_hours(ranking_cfg: dict) -> int:
+    """读取预筛时间窗口（小时）。非法值回落默认 72，并说明一句。
+
+    这个键曾经漏在 _load_ranking_config 的返回体外，导致 config.yaml 里的
+    prescreen_hours 从不生效。现在显式读取并按 int 校验。
+    """
+    default = 72
+    raw = ranking_cfg.get("prescreen_hours", default)
+    if isinstance(raw, bool):  # bool 是 int 的子类，先挡掉
+        print(f"[rank_items] prescreen_hours={raw!r} 不是有效小时数，回落默认 {default}", flush=True)
+        return default
+    try:
+        value = int(raw)
+    except (TypeError, ValueError):
+        print(f"[rank_items] prescreen_hours={raw!r} 不是有效小时数，回落默认 {default}", flush=True)
+        return default
+    if value <= 0:
+        print(f"[rank_items] prescreen_hours={value} 必须为正数，回落默认 {default}", flush=True)
+        return default
+    return value
+
+
 def _load_ranking_config() -> dict:
     config = load_config()
     cold = config.get("weights_cold", {})
@@ -121,6 +143,7 @@ def _load_ranking_config() -> dict:
         "dedup_llm_lower": ranking_cfg.get("dedup_llm_lower", 0.70),
         "dedup_hard_threshold": ranking_cfg.get("dedup_hard_threshold", 0.80),
         "max_llm_adjudications": ranking_cfg.get("max_llm_adjudications", 20),
+        "prescreen_hours": _load_prescreen_hours(ranking_cfg),
     }
 
 
