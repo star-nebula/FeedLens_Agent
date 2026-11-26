@@ -178,7 +178,7 @@ def render():
     col_extract, col_save = st.columns(2)
     extracted = None
     with col_extract:
-        if st.button("🧠 LLM 提取结构化字段", key="extract_goal", use_container_width=True):
+        if st.button("🧠 LLM 提取结构化字段", key="extract_goal", width="stretch"):
             if not goal_input.strip():
                 st.warning("请先输入 Goal 文本")
             else:
@@ -205,7 +205,7 @@ def render():
                 st.caption("未推荐具体来源")
 
     with col_save:
-        if st.button("💾 保存 Goal", key="save_goal", use_container_width=True, type="primary"):
+        if st.button("💾 保存 Goal", key="save_goal", width="stretch", type="primary"):
             if not goal_input.strip():
                 st.warning("请先输入 Goal 文本")
             else:
@@ -232,7 +232,7 @@ def render():
 
     col1, col2 = st.columns([1, 3])
     with col1:
-        if st.button("🚀 立即运行", type="primary", key="run_goal", use_container_width=True):
+        if st.button("🚀 立即运行", type="primary", key="run_goal", width="stretch"):
             try:
                 subprocess.Popen(
                     [sys.executable, "-m", "utils.pipeline_runner", "--trigger", "manual"],

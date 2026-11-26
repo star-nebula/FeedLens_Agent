@@ -118,7 +118,7 @@ def render():
             )
             new_score = st.slider("权威度评分", 0.0, 1.0, 0.5, 0.1)
 
-        if st.button("添加", use_container_width=True):
+        if st.button("添加", width="stretch"):
             if not new_url.strip():
                 st.warning("请输入 RSS URL")
             else:
@@ -192,14 +192,14 @@ def render():
     col1, col2 = st.columns(2)
 
     with col1:
-        if st.button("✅ 全部启用", use_container_width=True):
+        if st.button("✅ 全部启用", width="stretch"):
             for source in sources:
                 _update_source(source["id"], True)
             st.success("已全部启用")
             st.rerun()
 
     with col2:
-        if st.button("❌ 全部禁用", use_container_width=True):
+        if st.button("❌ 全部禁用", width="stretch"):
             for source in sources:
                 _update_source(source["id"], False)
             st.success("已全部禁用")

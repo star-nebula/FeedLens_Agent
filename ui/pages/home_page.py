@@ -368,10 +368,10 @@ def render():
     # 操作按钮
     col1, col2, col3 = st.columns([3, 1, 1])
     with col2:
-        if st.button("🔄 刷新", use_container_width=True):
+        if st.button("🔄 刷新", width="stretch"):
             st.rerun()
     with col3:
-        if st.button("🚀 立即运行", type="primary", key="run_header", use_container_width=True):
+        if st.button("🚀 立即运行", type="primary", key="run_header", width="stretch"):
             try:
                 _run_pipeline_with_tee("manual")
                 st.rerun()
@@ -391,7 +391,7 @@ def render():
 
         col_a, col_b = st.columns([1, 3])
         with col_a:
-            if st.button("🚀 立即运行", type="primary", key="run_empty", use_container_width=True):
+            if st.button("🚀 立即运行", type="primary", key="run_empty", width="stretch"):
                 _run_pipeline_with_tee("manual")
                 st.rerun()
         with col_b:

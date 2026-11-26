@@ -128,19 +128,19 @@ def render():
         # 反馈按钮
         col1, col2, col3 = st.columns(3)
         with col1:
-            if st.button("👍 喜欢", use_container_width=True, type="primary"):
+            if st.button("👍 喜欢", width="stretch", type="primary"):
                 _add_feedback(selected_item["id"], "like")
                 st.success("已记录喜欢！")
                 st.rerun()
 
         with col2:
-            if st.button("👎 不喜欢", use_container_width=True):
+            if st.button("👎 不喜欢", width="stretch"):
                 _add_feedback(selected_item["id"], "dislike")
                 st.success("已记录不喜欢！")
                 st.rerun()
 
         with col3:
-            if st.button("🚫 不相关", use_container_width=True):
+            if st.button("🚫 不相关", width="stretch"):
                 _add_feedback(selected_item["id"], "irrelevant")
                 st.success("已记录不相关！")
                 st.rerun()

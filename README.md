@@ -341,7 +341,7 @@ DEMO READY streamlit run app.py
 
 ### 环境要求
 
-- Python 3.10+
+- Python 3.13（Windows 实测；`requirements.txt` 里的依赖要求 Python 3.11+）
 - 8GB+ RAM（Embedding 模型需要 ~130MB 下载，运行时约 500MB 内存）
 - 网络连接（用于 LLM API 调用和 RSS 采集）
 
@@ -350,6 +350,15 @@ DEMO READY streamlit run app.py
 ```bash
 pip install -r requirements.txt
 ```
+
+两个清单文件分工不同：
+
+- `requirements.txt` — **日常安装用**。只列代码真正 import 的直接依赖，版本写成「下限 + 已验证上界」（如 `streamlit>=1.67,<2`），传递依赖交给 pip 自行解析。升级依赖后先跑 `python scripts/verify.py` 再放宽上界。
+- `requirements.lock.txt` — **逐字节复现用**。干净虚拟环境装完 `requirements.txt` 后的完整 `pip freeze` 快照，把每个传递依赖也钉死到确切版本。只有需要复现某次验证过的环境时才装它：
+
+  ```bash
+  pip install -r requirements.lock.txt
+  ```
 
 ### 2. 配置 API Key
 
