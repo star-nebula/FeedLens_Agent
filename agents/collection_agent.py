@@ -16,7 +16,7 @@ from utils.config import load_config
 from agents.state import FeedLensState
 from tools import fetch_rss, enrich_metadata, normalize_items
 from tools.tool_registry import tool_registry
-from utils.llm_provider import DeepSeekProvider
+from utils.llm_provider import LLMProvider, build_provider
 
 
 # ============================================================
@@ -34,15 +34,9 @@ DEFAULT_RSS_SOURCES = [
 # 配置辅助
 # ============================================================
 
-def _get_llm_provider() -> DeepSeekProvider:
-    config = load_config()
-    llm_cfg = config.get("llm", {})
-    deepseek_cfg = llm_cfg.get("deepseek", {})
-    return DeepSeekProvider(
-        api_key=deepseek_cfg.get("api_key", ""),
-        base_url=deepseek_cfg.get("base_url", "https://api.deepseek.com/v1"),
-        model=deepseek_cfg.get("model", "deepseek-chat"),
-    )
+def _get_llm_provider() -> LLMProvider:
+    # 有 Key → DeepSeek；无 Key → OfflineProvider（确定性，不联网）
+    return build_provider(load_config())
 
 
 def _get_rss_sources(state: FeedLensState) -> List[str]:

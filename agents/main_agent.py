@@ -32,7 +32,7 @@ from agents.briefing_agent import build_briefing_agent
 from tools.mcp_client import PushMCPClient
 from models.vector_store import VectorStore
 from utils.embedding import EmbeddingModel
-from utils.llm_provider import DeepSeekProvider, LLMProvider, LLMRouter
+from utils.llm_provider import LLMProvider, build_provider
 from utils.hooks import hooks
 from tools import db_read, db_write
 from utils.memory_manager import get_context, add_memory
@@ -43,24 +43,8 @@ from utils.memory_manager import get_context, add_memory
 # ============================================================
 
 def _get_llm_provider() -> LLMProvider:
-    config = load_config()
-    llm_cfg = config.get("llm", {})
-    deepseek_cfg = llm_cfg.get("deepseek", {})
-    primary = DeepSeekProvider(
-        api_key=deepseek_cfg.get("api_key", ""),
-        base_url=deepseek_cfg.get("base_url", "https://api.deepseek.com/v1"),
-        model=deepseek_cfg.get("model", "deepseek-chat"),
-    )
-    # P4 模型回退：读 config.llm.fallback 构建备用 Provider，无配置则仅用主 Provider
-    fallback_cfg = llm_cfg.get("fallback", {})
-    if fallback_cfg.get("api_key"):
-        fallback = DeepSeekProvider(
-            api_key=fallback_cfg.get("api_key", ""),
-            base_url=fallback_cfg.get("base_url", "https://api.deepseek.com/v1"),
-            model=fallback_cfg.get("model", "deepseek-chat"),
-        )
-        return LLMRouter([primary, fallback], names=["deepseek_primary", "deepseek_fallback"])
-    return primary
+    # 有 Key → DeepSeek（含 fallback 链）；无 Key → OfflineProvider（确定性，不联网）
+    return build_provider(load_config())
 
 
 def _get_db_path() -> str:

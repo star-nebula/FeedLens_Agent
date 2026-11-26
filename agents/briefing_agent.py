@@ -18,7 +18,7 @@ from typing import List, Dict, Any
 from langgraph.graph import StateGraph, END
 from utils.config import load_config
 from agents.state import FeedLensState
-from utils.llm_provider import DeepSeekProvider
+from utils.llm_provider import LLMProvider, build_provider
 from tools.tool_registry import tool_registry
 
 
@@ -65,14 +65,9 @@ BRIEFING_SCHEMA = {
 # 辅助函数（保留原有全部逻辑）
 # ============================================================
 
-def _get_llm_provider() -> DeepSeekProvider:
-    config = load_config()
-    llm_cfg = config.get("llm", {})
-    deepseek_cfg = llm_cfg.get("deepseek", {})
-    api_key = deepseek_cfg.get("api_key", "")
-    model = deepseek_cfg.get("model", "deepseek-chat")
-    base_url = deepseek_cfg.get("base_url", "https://api.deepseek.com/v1")
-    return DeepSeekProvider(api_key=api_key, model=model, base_url=base_url)
+def _get_llm_provider() -> LLMProvider:
+    # 有 Key → DeepSeek；无 Key → OfflineProvider（确定性，不联网）
+    return build_provider(load_config())
 
 
 def _group_by_category(items: List[Dict], categories: List[str]) -> Dict[str, List[Dict]]:
@@ -405,7 +400,7 @@ def _render_markdown(briefing: Dict[str, Any]) -> str:
     return "\n".join(lines)
 
 
-def _llm_assess_quality(items: list[dict], goal_text: str, llm: DeepSeekProvider) -> tuple[list[float], list[dict]]:
+def _llm_assess_quality(items: list[dict], goal_text: str, llm: LLMProvider) -> tuple[list[float], list[dict]]:
     items_text = "\n".join(
         f"[{i}] {item.get('title', '')} | {item.get('summary', '')[:300]}"
         for i, item in enumerate(items)

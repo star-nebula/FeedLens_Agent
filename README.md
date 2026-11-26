@@ -18,6 +18,7 @@
 - [子 Agent 详解](#子-agent-详解)
 - [技术栈](#技术栈)
 - [项目结构](#项目结构)
+- [Quick Demo（离线，无需 API Key）](#quick-demo离线无需-api-key)
 - [快速开始](#快速开始)
 - [配置说明](#配置说明)
 - [运行测试](#运行测试)
@@ -279,6 +280,60 @@ FeedLens_Agent/
 ├── AGENTS.md                      # AI Agent 开发指引
 └── README.md                      # 本文件
 ```
+
+---
+
+## Quick Demo（离线，无需 API Key）
+
+不需要 API Key、不需要联网：一条命令跑通「采集 → 归一化 → 向量去重 → 排序 → 简报渲染」，
+产物写到 `demo_out/briefing-<时间戳>.md`。
+
+```bash
+pip install -r requirements.txt
+.\demo.cmd
+```
+
+实跑输出（Windows / Python 3.13，断网 + 无 Key）：
+
+```text
+[demo] FeedLens 离线一键演示
+[demo] python=D:\DevPrograms\miniconda\python.exe
+[demo] 产物目录: E:\Projects\personal\feedlens\demo_out
+[fetch_rss] ✓ E:\Projects\personal\feedlens\scripts\test_data\sample_feed.xml → 3 条
+[fetch_rss] 汇总: 1 个源 → 3 条有效, 0 个错误
+[demo] 输入: fixture 3 条 + 1 条改写重复（共 4 条）
+[llm] offline provider (no api key)
+[rank_items] 开始排序: 3 条, expand_threshold=False
+[rank_items] 预筛(3 天): 3 -> 3 条 (丢弃: 0 条)
+[rank_items] 权重: cold_start (feedback=0)
+[rank_items] 完成: 3 条, 最高分: 0.6633
+[generate_briefing] 第 1 次生成，预检后条目数: 3
+[generate_briefing] 完成: 离线简报：AI 大模型取得突破性进展等 3 条
+
+============================================================
+FeedLens Demo 汇总
+============================================================
+采集条数          : 4
+向量去重          : 保留 3 条 / 去重掉 1 条
+排序条数          : 3
+排序首位标题      : AI 大模型取得突破性进展
+排序首位分数      : 0.6633
+简报字符数        : 739
+产物路径          : E:\Projects\personal\feedlens\demo_out\briefing-20261126-182547.md
+产物字节数        : 1073
+耗时              : 26.4s
+============================================================
+DEMO READY streamlit run app.py
+```
+
+说明：
+
+- 采集源是本地 fixture `scripts/test_data/sample_feed.xml`（3 条），另加 1 条改写重复用于验证向量去重；不请求任何外网 RSS。
+- 链路复用产品实现：`tools.fc_tools.fetch_rss/normalize_items/deduplicate` → `agents.ranking_agent.rank_items_node` → `agents.briefing_agent.generate_briefing_node`（内部 `_render_markdown`）。
+- **断网可跑**，LLM 为确定性离线实现（`utils/llm_provider.py` 的 `OfflineProvider`）；**配了 `DEEPSEEK_API_KEY` 则走真实模型**，行为不变。
+- 产物路径：`demo_out/briefing-<时间戳>.md`（时间戳、耗时行、`python=` 解释器路径随机器与运行时刻变化，其余数字固定）。
+- 想看界面：另开终端执行 `streamlit run app.py`（demo 本身不会启动 Streamlit、不打开浏览器）。
+- 回归基线：`python scripts/verify.py` 24 通过 / 0 失败 / 约 500s，离线演示不影响该基线。
 
 ---
 

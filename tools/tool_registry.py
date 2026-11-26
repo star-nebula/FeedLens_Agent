@@ -72,7 +72,7 @@ def _execute_search_web(arguments: dict) -> dict:
 def _execute_enrich_metadata(arguments: dict) -> dict:
     """LLM 元数据增强（支持配置开关）。"""
     from tools.fc_tools import enrich_metadata as _fn
-    from utils.llm_provider import DeepSeekProvider
+    from utils.llm_provider import build_provider
     from utils.config import load_config
 
     items = arguments.get("items", [])
@@ -101,12 +101,7 @@ def _execute_enrich_metadata(arguments: dict) -> dict:
     items_to_enrich = items[:max_items]
     remainder = items[max_items:]
 
-    llm_cfg = config.get("llm", {}).get("deepseek", {})
-    llm = DeepSeekProvider(
-        api_key=llm_cfg.get("api_key", ""),
-        base_url=llm_cfg.get("base_url", "https://api.deepseek.com/v1"),
-        model=llm_cfg.get("model", "deepseek-chat"),
-    )
+    llm = build_provider(config)
     enriched = _fn(items_to_enrich, llm_provider=llm, batch_size=batch_size)
 
     # 超限条目填充默认值
@@ -137,7 +132,7 @@ def _execute_deduplicate(arguments: dict) -> dict:
     from tools.fc_tools import deduplicate as _fn
     from models.vector_store import VectorStore
     from utils.embedding import EmbeddingModel
-    from utils.llm_provider import DeepSeekProvider
+    from utils.llm_provider import build_provider
     from utils.config import load_config
 
     items = arguments.get("items", [])
@@ -149,12 +144,7 @@ def _execute_deduplicate(arguments: dict) -> dict:
     emb_model = EmbeddingModel()
     vs = VectorStore(persist_dir=persist_dir, embedding_fn=emb_model.encode)
 
-    llm_cfg = config.get("llm", {}).get("deepseek", {})
-    llm = DeepSeekProvider(
-        api_key=llm_cfg.get("api_key", ""),
-        base_url=llm_cfg.get("base_url", "https://api.deepseek.com/v1"),
-        model=llm_cfg.get("model", "deepseek-chat"),
-    )
+    llm = build_provider(config)
 
     ranking_cfg = config.get("ranking", {})
     unique_items, dup_pairs = _fn(

@@ -37,3 +37,7 @@ Desktop.ini
 
 # 本机装配：CLAUDE.md 指向 E:/knowledge/GlobalAGENTS.md 的软链，绝不入库
 /CLAUDE.md
+
+# 离线演示产物与演示用 venv（不入库）
+demo_out/
+.venv-demo/
