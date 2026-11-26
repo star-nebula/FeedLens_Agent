@@ -1,5 +1,7 @@
 # AGENTS.md — FeedLens Agent 项目指引
 
+项目台账与决策背景在作者本机的知识库中维护，不在本仓库内。
+
 ## 项目概述
 
 基于 LangGraph + DeepSeek 的多 Agent 智能信息简报系统。主 Agent 编排 Collection → Ranking → Briefing 三个子 Agent，通过 ReAct 循环自主决策。
@@ -13,6 +15,17 @@ streamlit run app.py               # 启动 UI + APScheduler 后台
 ```
 
 配置 `config/config.yaml`，填写 DeepSeek API Key（支持环境变量 `${DEEPSEEK_API_KEY}`）。
+
+## 一键演示（离线，无需 API Key）
+
+```bash
+pip install -r requirements.txt
+.\demo.cmd
+```
+
+一条命令跑通「采集 → 归一化 → 向量去重 → 排序 → 简报渲染」，产物写到 `demo_out/briefing-<时间戳>.md`；断网 + 空 Key 时 `utils/llm_provider.py` 走 `OfflineProvider`（`build_provider()` 选择），控制台打印 `[llm] offline provider (no api key)`。预期输出逐字见 `README.md` 的 `## Quick Demo（离线，无需 API Key）`。
+
+依赖清单分工：`requirements.txt` 是直接依赖 + 区间（日常安装用），`requirements.lock.txt` 是可复现的 freeze 快照。`typer` 不再钉死版本（旧 freeze 里的 `typer==0.26.7` 与 chromadb / huggingface-hub 冲突，全新环境装不上）。
 
 ## 运行测试
 
@@ -83,3 +96,9 @@ python scripts/test_mcp_servers.py
 - `utils/execution_fence.py` — 执行栅栏，防止并发执行
 - `utils/error_isolation.py` — 子 Agent 执行隔离，单个失败不阻塞整条管线
 - 测试脚本在 `scripts/test_*.py`，不是 pytest 风格，直接 `python scripts/test_xxx.py` 运行
+
+## 当前状态（2026-11-26）
+
+- 本地 HEAD `6e77166`（技术栈去陈旧：12 处 `use_container_width=True` → `width="stretch"`、重写依赖清单、升 certifi/numpy/pandas/streamlit/torch）；父 `1a4987c`（离线一键演示）。**均未推送**，`origin/main` 仍 `7343a73`。
+- 验证：`python scripts/verify.py` 24 通过 / 0 失败 / EXIT=0（约 400–660s，视环境）；离线演示 `demo.cmd` EXIT=0。
+- 有 Key 但 Key 失效时仍会先尝试联网，报 401/400 后降级到默认简报，`exit 0` —— 属于预期兜底，不是演示失败。
