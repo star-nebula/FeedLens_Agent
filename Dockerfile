@@ -18,9 +18,13 @@ ENV PYTHONUNBUFFERED=1 \
 WORKDIR /app
 
 COPY requirements.txt .
-# 主索引留 pypi.org（镜像站与 torch cpu 轮的哈希会冲突）；只加下载重试，扛住间歇 SSL EOF。
-# CPU 版 torch，避免拉 CUDA 轮子把镜像撑到数 GB
-RUN pip install --extra-index-url https://download.pytorch.org/whl/cpu \
+# 先单独装 CPU 版 torch（从 pytorch 官方 cpu 源），避免国内镜像站的 CUDA 轮子
+# 把镜像撑到数 GB、也避开 tuna 与 cpu 源的哈希冲突；requirements 里 torch 已满足会自动跳过。
+RUN pip install --index-url https://download.pytorch.org/whl/cpu \
+    --retries 10 --timeout 120 "torch>=2.12,<3"
+# 其余依赖走国内镜像（可用 --build-arg PIP_INDEX_URL 覆盖），下载重试扛住间歇断连
+ARG PIP_INDEX_URL=https://pypi.tuna.tsinghua.edu.cn/simple
+RUN pip install --index-url ${PIP_INDEX_URL} \
     --retries 10 --timeout 120 -r requirements.txt
 
 # 预下载中文向量模型，运行期不再联网（embedding.py 默认 HF_HUB_OFFLINE=1）
