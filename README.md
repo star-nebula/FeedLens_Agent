@@ -19,6 +19,7 @@
 - [技术栈](#技术栈)
 - [项目结构](#项目结构)
 - [Quick Demo（离线，无需 API Key）](#quick-demo离线无需-api-key)
+- [Quick Start：一键起 UI / 容器](#quick-start一键起-ui--容器)
 - [快速开始](#快速开始)
 - [配置说明](#配置说明)
 - [运行测试](#运行测试)
@@ -334,6 +335,53 @@ DEMO READY streamlit run app.py
 - 产物路径：`demo_out/briefing-<时间戳>.md`（时间戳、耗时行、`python=` 解释器路径随机器与运行时刻变化，其余数字固定）。
 - 想看界面：另开终端执行 `streamlit run app.py`（demo 本身不会启动 Streamlit、不打开浏览器）。
 - 回归基线：`python scripts/verify.py` 24 通过 / 0 失败 / 约 500s，离线演示不影响该基线。
+
+---
+
+## Quick Start：一键起 UI / 容器
+
+### 方式一：本机一条命令起界面（Windows）
+
+```bash
+.\ui.cmd
+```
+
+`ui.cmd` 会设置 `FEEDLENS_OFFLINE=1`（确定性离线 LLM，不联网、不需要 Key），然后启动 Streamlit：
+打开 http://localhost:8501 ，点首页的 **🚀 立即运行** 走完「采集 → 去重 → 排序 → 简报」，约 20–60s，
+完成后点 **🔄 刷新** 查看最新简报。
+
+- 想用真实 DeepSeek：删掉 `ui.cmd` 里的 `set "FEEDLENS_OFFLINE=1"` 并在 `.env` 或 `config/config.yaml` 里配 `DEEPSEEK_API_KEY`。
+- 只想跑命令行版演示（产物写到 `demo_out/`）：`.\demo.cmd`。
+- 一键验证链：`.\verify.cmd`（全量 24 项，约 6 分钟）或 `.\verify.cmd --fast`（数据流 6 项，约 25s）。
+
+### 方式二：Docker 容器（离线、健康检查内置）
+
+```bash
+docker compose up --build       # 首次构建会装 CPU 版 torch 并预下载中文向量模型
+docker compose ps               # STATUS 显示 healthy 即就绪
+```
+
+- 端口映射到 `127.0.0.1:8501`，可用 `FEEDLENS_PORT=8600 docker compose up` 改端口。
+- 镜像里已设 `FEEDLENS_OFFLINE=1`，容器内不发起任何 LLM 请求；健康检查打 `/_stcore/health`。
+- 只想用 docker 命令：`docker build -t feedlens-demo . && docker run --rm -p 8501:8501 feedlens-demo`。
+
+### 演示物料
+
+- 录屏：`demo/media/feedlens-demo.mp4`（2 分 15 秒，本机实跑：起界面 → 立即运行 → 管线跑通 → 简报详情 → 仪表盘 → 执行日志）
+- 截图：`demo/media/01-pipeline-run.png`、`02-brief-detail.png`、`03-dashboard.png`、`04-exec-logs.png`
+
+### 公网发布（10 行以内，需先自备服务器与域名）
+
+```bash
+# 1) 服务器装 docker + compose，克隆本仓
+git clone <this-repo> feedlens && cd feedlens
+# 2) 起服务（只监听本机，公网入口交给反代）
+FEEDLENS_PORT=8501 docker compose up -d --build
+# 3) 反代 + HTTPS（Caddy 一行搞定，自动签证书）
+printf 'feedlens.example.com {\n  reverse_proxy 127.0.0.1:8501\n}\n' > Caddyfile && docker run -d --name caddy \
+  -p 80:80 -p 443:443 -v $PWD/Caddyfile:/etc/caddy/Caddyfile caddy:2
+# 4) 域名 A 记录指向服务器 IP，访问 https://feedlens.example.com 应显示 FeedLens 首页
+```
 
 ---
 

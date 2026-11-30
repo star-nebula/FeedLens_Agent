@@ -1,0 +1,39 @@
+# FeedLens 离线演示容器：一条命令起 Streamlit，确定性 LLM（无需 API Key）。
+# 构建: docker build -t feedlens-demo .
+# 运行: docker run --rm -p 8501:8501 feedlens-demo
+# 基底可用 --build-arg 覆盖（国内拉不到 docker.io 时可换镜像站或本地已有 tag）
+ARG BASE_IMAGE=python:3.12-slim
+FROM ${BASE_IMAGE}
+
+ENV PYTHONUNBUFFERED=1 \
+    PYTHONDONTWRITEBYTECODE=1 \
+    PIP_NO_CACHE_DIR=1 \
+    FEEDLENS_OFFLINE=1 \
+    HF_HUB_DISABLE_PROGRESS_BARS=1 \
+    STREAMLIT_SERVER_HEADLESS=true \
+    STREAMLIT_SERVER_PORT=8501 \
+    STREAMLIT_SERVER_ADDRESS=0.0.0.0 \
+    STREAMLIT_BROWSER_GATHER_USAGE_STATS=false
+
+WORKDIR /app
+
+COPY requirements.txt .
+# CPU 版 torch，避免拉 CUDA 轮子把镜像撑到数 GB
+RUN pip install --extra-index-url https://download.pytorch.org/whl/cpu -r requirements.txt
+
+# 预下载中文向量模型，运行期不再联网（embedding.py 默认 HF_HUB_OFFLINE=1）
+RUN python -c "import os; os.environ.pop('HF_HUB_OFFLINE', None); from sentence_transformers import SentenceTransformer; SentenceTransformer('BAAI/bge-small-zh-v1.5')"
+
+COPY . .
+
+RUN useradd --create-home --shell /usr/sbin/nologin feedlens \
+    && mkdir -p /app/data /app/demo_out \
+    && chown -R feedlens:feedlens /app
+USER feedlens
+
+EXPOSE 8501
+
+HEALTHCHECK --interval=30s --timeout=5s --start-period=40s --retries=3 \
+  CMD python -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8501/_stcore/health', timeout=3).read()"
+
+CMD ["python", "-m", "streamlit", "run", "app.py", "--server.port=8501", "--server.address=0.0.0.0", "--server.headless=true"]
