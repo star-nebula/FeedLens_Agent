@@ -1,6 +1,8 @@
 @echo off
 setlocal
 chcp 65001 >nul
+set "FEEDLENS_OFFLINE=1"
+REM Force the deterministic offline LLM provider so the demo never calls the network.
 cd /d "%~dp0"
 
 if exist "%~dp0.venv-demo\Scripts\python.exe" (

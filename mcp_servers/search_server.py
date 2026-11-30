@@ -17,6 +17,14 @@ from html import unescape
 
 import httpx
 from bs4 import BeautifulSoup
+
+# 允许以脚本方式启动（`python mcp_servers/search_server.py`）：补齐项目根到 sys.path。
+import os as _os
+import sys as _sys
+_PROJECT_ROOT = _os.path.dirname(_os.path.dirname(_os.path.abspath(__file__)))
+if _PROJECT_ROOT not in _sys.path:
+    _sys.path.insert(0, _PROJECT_ROOT)
+
 from mcp_servers.compat import FastMCP
 
 

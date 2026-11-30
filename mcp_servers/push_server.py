@@ -15,6 +15,12 @@ import sys
 from datetime import datetime
 from typing import Dict, Any
 
+# 允许以脚本方式启动（MCP stdio 客户端用 `python <本文件>` 拉起子进程）：
+# 此时 sys.path[0] 是 mcp_servers/ 而非项目根，`import mcp_servers` 会失败。
+_PROJECT_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+if _PROJECT_ROOT not in sys.path:
+    sys.path.insert(0, _PROJECT_ROOT)
+
 from mcp_servers.compat import FastMCP
 
 

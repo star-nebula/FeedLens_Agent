@@ -588,6 +588,8 @@ def generate_briefing_node(state: FeedLensState) -> dict:
         response_text = response.get("content", "{}") if isinstance(response, dict) else str(response)
     except Exception as e:
         print(f"[generate_briefing] LLM 调用失败: {e}", flush=True)
+        print("[generate_briefing] ⚠ 未取得可用 AI 输出，改用离线确定性简报（模板摘要，非 AI 生成）。"
+              "若要 AI 简报，请配置有效的 DEEPSEEK_API_KEY；演示模式请设 FEEDLENS_OFFLINE=1。", flush=True)
         response_text = "{}"
     briefing = _parse_json_response(response_text)
     if "error" in briefing or not briefing.get("title"):

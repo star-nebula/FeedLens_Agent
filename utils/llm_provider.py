@@ -12,6 +12,7 @@ Usage:
     reply = llm.chat([{"role": "user", "content": "Hello"}])
 """
 import json
+import os
 import re
 from datetime import datetime
 from abc import ABC, abstractmethod
@@ -354,6 +355,14 @@ def build_provider(config: dict | None = None) -> LLMProvider:
     llm_cfg = (config or {}).get("llm", {}) or {}
     primary_cfg = llm_cfg.get("deepseek", {}) or {}
     api_key = (primary_cfg.get("api_key") or "").strip()
+
+    # 演示/离线模式：FEEDLENS_OFFLINE=1 时强制使用确定性 OfflineProvider，
+    # 即使 .env 里残留了失效 Key 也不联网、不重试（供 demo.cmd / Docker 一键演示用）。
+    if os.environ.get("FEEDLENS_OFFLINE", "").strip().lower() in ("1", "true", "yes", "on"):
+        if not _offline_banner_printed:
+            print(OFFLINE_BANNER + " (FEEDLENS_OFFLINE)", flush=True)
+            _offline_banner_printed = True
+        return OfflineProvider()
 
     if not api_key:
         if not _offline_banner_printed:

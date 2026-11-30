@@ -145,6 +145,12 @@ class LongTermMemory:
         self._vector_store: Optional[VectorStore] = None
 
     def _get_vector_store(self) -> VectorStore:
+        # 注意：VectorStore 是按 persist_dir 的单例，别处（如 tools/fc_tools.py）
+        # 用完会调 close() 释放 Windows 文件锁，把共享 client 置为 None。
+        # 这里检测到已关闭的实例就丢弃重建，避免后续写入报
+        # "'NoneType' object has no attribute 'get_or_create_collection'"。
+        if self._vector_store is not None and getattr(self._vector_store, "client", None) is None:
+            self._vector_store = None
         if self._vector_store is None:
             try:
                 from utils.embedding import EmbeddingModel
@@ -183,13 +189,10 @@ class LongTermMemory:
 
         compressed_text = ""
         try:
-            from utils.llm_provider import DeepSeekProvider
-            config = load_config()
-            llm_cfg = config.get("llm", {})
-            deepseek_cfg = llm_cfg.get("deepseek", {})
-            api_key = deepseek_cfg.get("api_key", "")
-            model = deepseek_cfg.get("model", "deepseek-chat")
-            llm = DeepSeekProvider(api_key=api_key, model=model)
+            # 走统一 Provider：FEEDLENS_OFFLINE=1 或没配 Key 时用确定性 OfflineProvider，
+            # 不会拿 .env 里的失效 Key 去联网 401。
+            from utils.llm_provider import build_provider
+            llm = build_provider()
             response = llm.chat([{"role": "user", "content": prompt}])
             compressed_text = response.get("content", "") if isinstance(response, dict) else str(response)
             print(f"[long_term] LLM 摘要: {compressed_text[:80]}...", flush=True)
