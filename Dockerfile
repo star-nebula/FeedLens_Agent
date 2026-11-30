@@ -18,10 +18,15 @@ ENV PYTHONUNBUFFERED=1 \
 WORKDIR /app
 
 COPY requirements.txt .
+# 主索引留 pypi.org（镜像站与 torch cpu 轮的哈希会冲突）；只加下载重试，扛住间歇 SSL EOF。
 # CPU 版 torch，避免拉 CUDA 轮子把镜像撑到数 GB
-RUN pip install --extra-index-url https://download.pytorch.org/whl/cpu -r requirements.txt
+RUN pip install --extra-index-url https://download.pytorch.org/whl/cpu \
+    --retries 10 --timeout 120 -r requirements.txt
 
 # 预下载中文向量模型，运行期不再联网（embedding.py 默认 HF_HUB_OFFLINE=1）
+# 国内可用镜像拉 HF：--build-arg HF_ENDPOINT=https://hf-mirror.com（默认即此）
+ARG HF_ENDPOINT=https://hf-mirror.com
+ENV HF_ENDPOINT=${HF_ENDPOINT}
 RUN python -c "import os; os.environ.pop('HF_HUB_OFFLINE', None); from sentence_transformers import SentenceTransformer; SentenceTransformer('BAAI/bge-small-zh-v1.5')"
 
 COPY . .
