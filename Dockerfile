@@ -18,12 +18,13 @@ ENV PYTHONUNBUFFERED=1 \
 WORKDIR /app
 
 COPY requirements.txt .
-# 先单独装 CPU 版 torch（从 pytorch 官方 cpu 源），避免国内镜像站的 CUDA 轮子
-# 把镜像撑到数 GB、也避开 tuna 与 cpu 源的哈希冲突；requirements 里 torch 已满足会自动跳过。
-RUN pip install --index-url https://download.pytorch.org/whl/cpu \
+# 先单独装 CPU 版 torch：从阿里云 pytorch-wheels 镜像找 cp312 cpu 轮（快且非 CUDA），
+# 依赖项从国内 pypi 镜像装；requirements 里的 torch 已满足会自动跳过。
+ARG PIP_INDEX_URL=https://pypi.tuna.tsinghua.edu.cn/simple
+ARG TORCH_FIND_LINKS=https://mirrors.aliyun.com/pytorch-wheels/cpu
+RUN pip install --find-links ${TORCH_FIND_LINKS} --index-url ${PIP_INDEX_URL} \
     --retries 10 --timeout 120 "torch>=2.12,<3"
 # 其余依赖走国内镜像（可用 --build-arg PIP_INDEX_URL 覆盖），下载重试扛住间歇断连
-ARG PIP_INDEX_URL=https://pypi.tuna.tsinghua.edu.cn/simple
 RUN pip install --index-url ${PIP_INDEX_URL} \
     --retries 10 --timeout 120 -r requirements.txt
 
