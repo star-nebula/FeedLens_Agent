@@ -2,7 +2,7 @@
 
 # FeedLens — 基于 LangGraph 的多 Agent 智能信息简报系统
 
-[![Python 3.10+](https://img.shields.io/badge/Python-3.10+-blue.svg)](https://www.python.org/)
+[![Python 3.12+](https://img.shields.io/badge/Python-3.12+-blue.svg)](https://www.python.org/)
 [![LangGraph](https://img.shields.io/badge/LangGraph-1.2+-green.svg)](https://langchain-ai.github.io/langgraph/)
 [![DeepSeek](https://img.shields.io/badge/LLM-DeepSeek-orange.svg)](https://www.deepseek.com/)
 [![Streamlit](https://img.shields.io/badge/UI-Streamlit-red.svg)](https://streamlit.io/)
@@ -398,7 +398,7 @@ printf 'feedlens.example.com {\n  reverse_proxy 127.0.0.1:8501\n}\n' > Caddyfile
 
 ### 环境要求
 
-- Python 3.13（Windows 实测；`requirements.txt` 里的依赖要求 Python 3.11+）
+- Python 3.12+（容器基础镜像即 `python:3.12-slim`；`requirements.txt` 的 `numpy>=2.5` / `pandas>=3.1` 需要 Python ≥3.12，Windows 上实测于 3.13）
 - 8GB+ RAM（Embedding 模型需要 ~130MB 下载，运行时约 500MB 内存）
 - 网络连接（用于 LLM API 调用和 RSS 采集）
 

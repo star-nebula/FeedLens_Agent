@@ -4,7 +4,8 @@
 # sentence_transformers 的运行时需要，保留）。版本用「下限 + 已验证上界」；
 # 传递依赖交给 pip 解析。需要逐字节复现请装 requirements.lock.txt。
 #
-# 实测环境：Python 3.13 / Windows。
+# 运行环境下限：Python 3.12+（numpy>=2.5 / pandas>=3.1 已不支持 3.11；
+# 容器基础镜像同样用 python:3.12-slim）。实测环境：Windows / Python 3.13。
 
 # --- Web UI ---
 streamlit>=1.67,<2

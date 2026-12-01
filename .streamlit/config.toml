@@ -1,8 +1,9 @@
 [server]
-# 排除 transformers 等大型库的文件监控，避免无关报错
-fileWatcherBlacklist = [
-    "**/transformers/**",
-    "**/torch/**",
-    "**/torchvision/**",
-    "**/site-packages/**",
+# Streamlit 1.67 起旧键 `fileWatcherBlacklist` 已废弃（启动会报
+# "server.fileWatcherBlacklist" is not a valid config option），
+# 改用 folderWatchBlacklist；路径相对工作目录，排除本地大目录避免无谓监控。
+folderWatchBlacklist = [
+    ".venv-demo",
+    "mock_chroma",
+    "data",
 ]
