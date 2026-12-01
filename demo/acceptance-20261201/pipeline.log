@@ -1,0 +1,78 @@
+[understand_intent] trigger=manual, goal=AI Agent、LLM 应用与知识管理...
+[llm] offline provider (no api key) (FEEDLENS_OFFLINE)
+[understand_intent] LLM 提取: topics=['科技']
+INFO:sentence_transformers.base.model:Loading SentenceTransformer model from BAAI/bge-small-zh-v1.5.
+
+Loading weights:   0%|          | 0/71 [00:00<?, ?it/s]
+Loading weights: 100%|██████████| 71/71 [00:00<00:00, 1796.46it/s]
+[planner] ReAct 第 0 轮, trigger=manual
+[episodic] 近7天检索: 0条
+[planner] memory: 情节(近7天)=0条 长期(语义)=0条
+[planner] LLM 决策: {"sub_agent_plan": [{"agent": "Collection", "params": {}}, {"agent": "Ranking", "params": {}}, {"agent": "Briefing", "params": {}}], "reason": "离线确定性编排：执行标准三段流程", "push_immediate": false}
+[planner] 编排计划: ['Collection', 'Ranking', 'Briefing'], push_immediate=False
+[router] 规则路由: {"next_node": "invoke_sub_agent", "reason": "规则路由：执行计划中的子Agent"}
+[invoke_sub_agent] 执行子 Agent: Collection (ReAct 第 0 轮)
+2026-12-01T04:36:57.517351Z [INFO     ] task_start                     task_name=sub_agent_Collection
+[collection_agent] 模式: Pipeline（固定流水线，省 API）
+[collection_pipeline] Step 1: fetch_rss
+[fetch_rss] ✓ https://sspai.com/feed → 10 条
+[fetch_rss] ~ https://36kr.com/feed → 0 条（源可能无新内容）
+[fetch_rss] ✓ https://www.solidot.org/index.rss → 17 条
+[fetch_rss] ✓ https://www.ruanyifeng.com/blog/atom.xml → 3 条
+[fetch_rss] 汇总: 4 个源 → 30 条有效, 0 个错误
+[collection_prefilter] ChromaDB feed_items 为空（冷启动），透传全部条目
+[collection_pipeline] fetch_rss 完成: 30 条有效
+[collection_pipeline] Step 3: normalize_items (30 条)
+[collection_pipeline] 采集完成：共 30 条（RSS + 仅 RSS）
+2026-12-01T04:36:58.922098Z [INFO     ] task_success                   task_name=sub_agent_Collection
+[invoke_sub_agent] Collection 完成: 30 条, 耗时=1.40s
+[invoke_sub_agent] 执行子 Agent: Ranking (ReAct 第 0 轮)
+2026-12-01T04:36:58.922098Z [INFO     ] task_start                     task_name=sub_agent_Ranking
+[vector_search] 查询用户偏好: user_id=2, query=科技 AI 大模型
+[vector_search] 偏好检索: 0 条, 反馈历史: 0 条
+[ranking_react] 第 1 轮思考...
+[ranking_react] 调用工具: deduplicate
+[ranking_react] 第 2 轮思考...
+[ranking_react] 调用工具: rank_items
+[rank_items] 开始排序: 30 条, expand_threshold=False
+[rank_items] 预筛(3 天): 30 -> 23 条 (丢弃: 7 条)
+[rank_items] 权重: cold_start (feedback=0)
+[rank_items] 完成: 10 条, 最高分: 0.4709
+[ranking_react] 第 3 轮思考...
+[ranking_react] 调用工具: finish_task
+[ranking_react] 排序完成: 10 条
+2026-12-01T04:37:00.139044Z [INFO     ] task_success                   task_name=sub_agent_Ranking
+[invoke_sub_agent] Ranking 完成: 10 条, 耗时=1.22s
+[invoke_sub_agent] 执行子 Agent: Briefing (ReAct 第 0 轮)
+2026-12-01T04:37:00.139044Z [INFO     ] task_start                     task_name=sub_agent_Briefing
+[briefing_react] 第 1 轮思考...
+[briefing_react]   └─ LLM 调用耗时: 0.00s
+[briefing_react] 调用工具: generate_briefing
+[generate_briefing] 第 1 次生成，预检后条目数: 10
+[generate_briefing] 完成: 离线简报：怀旧手记｜联想天玑 1000：一台试图「等 10 条
+[briefing_react]   └─ 工具 generate_briefing 耗时: 0.00s
+[brief_quality_check] 综合评分: 0.9200 (completeness=1.00, relevance=0.80, coherence=1.00)
+[briefing_react] 质量达标 (0.9200)，自动完成
+[briefing_react] ⏱️ 简报 Agent 总耗时: 0.01s, ReAct 轮数: 1, generate 次数: 1, quality_check 次数: 1, timing={'llm_calls': [{'turn': 1, 'elapsed': 0.0}], 'tool_calls': [{'turn': 1, 'tool': 'generate_briefing', 'elapsed': 0.005}]}
+2026-12-01T04:37:00.144681Z [INFO     ] task_success                   task_name=sub_agent_Briefing
+[invoke_sub_agent] Briefing 完成, 耗时=0.01s
+[router] 规则路由: {"next_node": "observe_results", "reason": "规则路由：子Agent执行完毕，评估结果"}
+[observe] [OK] 质量合格
+[router] 规则路由: {"next_node": "coordinator_reflect", "reason": "规则路由：进入综合审查"}
+[coordinator_reflect] 综合审查: issues=0, contradictions=0, pass=True
+[router] 规则路由: {"next_node": "push_notification", "reason": "规则路由：审查通过，推送简报"}
+[push_notification] 开始推送: user_id=2, immediate=False
+[push] Notification queued for user 2
+[push_notification] 推送成功
+[router] 规则路由: {"next_node": "update_memory", "reason": "规则路由：推送已结束，写入记忆"}
+[update_memory] 更新记忆: user_id=2
+[episodic] 写入日志: session=manual_20261201_123656_3cc3e9a3, node=planner
+[long_term] LLM 摘要: {"sub_agent_plan": [{"agent": "Collection", "params": {}}, {"agent": "Ranking", ...
+[long_term] 执行摘要已写入: id=memory_20261201_123701_manual_2
+[update_memory] planner 决策经验已写入记忆系统（SQLite + ChromaDB）
+[update_memory] 执行日志写入成功
+[update_memory] 简报已保存: brief_id=1, items=10, id映射数=10
+[update_memory] 偏好向量更新完成
+[update_memory] 条目历史向量写入 ChromaDB: 30 条
+[pipeline] ⏱️ 管线总耗时: 5.43s (0.1min)
+[pipeline] 完成: collected=30, ranked=10, quality=0.9200000000000002

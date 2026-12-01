@@ -1,0 +1,4 @@
+[ui] port 8501 is already in use.
+[ui] use another port, e.g.:
+[ui]   "C:\Users\<user>\AppData\Local\Temp\acc4\fl\.venv-demo\Scripts\python.exe" -m streamlit run app.py --server.port 8600 --server.headless true
+[ui] or find and stop the process holding it: netstat -ano | findstr :8501
