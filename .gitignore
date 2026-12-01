@@ -1,8 +1,11 @@
 # 环境变量（含 API Key）
 .env
 
-# 个人文档
-docs/
+# 个人文档（仅放行 GitHub Pages 入口与其资源，避免页面改完忘记 -f）
+docs/*
+!docs/index.html
+!docs/media/
+!docs/media/**
 
 # Python
 __pycache__/

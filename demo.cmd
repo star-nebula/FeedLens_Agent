@@ -11,5 +11,12 @@ if exist "%~dp0.venv-demo\Scripts\python.exe" (
   set "PY=python"
 )
 
+REM Idempotent DB bootstrap: data\*.db is gitignored, a fresh clone has no database.
+"%PY%" "%~dp0utils\db_bootstrap.py" >nul
+if errorlevel 1 (
+  echo [demo] database bootstrap failed: "%PY%" utils\db_bootstrap.py
+  exit /b 1
+)
+
 "%PY%" "%~dp0scripts\demo_feedlens.py"
 exit /b %ERRORLEVEL%

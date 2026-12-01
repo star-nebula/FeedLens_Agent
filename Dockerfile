@@ -10,6 +10,7 @@ ENV PYTHONUNBUFFERED=1 \
     PIP_NO_CACHE_DIR=1 \
     FEEDLENS_OFFLINE=1 \
     HF_HUB_DISABLE_PROGRESS_BARS=1 \
+    HF_HOME=/opt/hf-cache \
     STREAMLIT_SERVER_HEADLESS=true \
     STREAMLIT_SERVER_PORT=8501 \
     STREAMLIT_SERVER_ADDRESS=0.0.0.0 \
@@ -29,15 +30,20 @@ RUN pip install --index-url ${PIP_INDEX_URL} \
     --retries 10 --timeout 120 -r requirements.txt
 
 # 预下载中文向量模型，运行期不再联网（embedding.py 默认 HF_HUB_OFFLINE=1）
+# 缓存落在 HF_HOME=/opt/hf-cache 并放开读权限：运行用户 feedlens 非 root，
+# 若留在 /root/.cache 会读不到，管线会退化成 collected=0/ranked=0。
 # 国内可用镜像拉 HF：--build-arg HF_ENDPOINT=https://hf-mirror.com（默认即此）
 ARG HF_ENDPOINT=https://hf-mirror.com
 ENV HF_ENDPOINT=${HF_ENDPOINT}
-RUN python -c "import os; os.environ.pop('HF_HUB_OFFLINE', None); from sentence_transformers import SentenceTransformer; SentenceTransformer('BAAI/bge-small-zh-v1.5')"
+RUN mkdir -p "${HF_HOME}" \
+    && python -c "import os; os.environ.pop('HF_HUB_OFFLINE', None); from sentence_transformers import SentenceTransformer; SentenceTransformer('BAAI/bge-small-zh-v1.5')" \
+    && chmod -R a+rX "${HF_HOME}"
 
 COPY . .
 
 RUN useradd --create-home --shell /usr/sbin/nologin feedlens \
     && mkdir -p /app/data /app/demo_out \
+    && chmod +x /app/docker-entrypoint.sh \
     && chown -R feedlens:feedlens /app
 USER feedlens
 
@@ -46,4 +52,6 @@ EXPOSE 8501
 HEALTHCHECK --interval=30s --timeout=5s --start-period=40s --retries=3 \
   CMD python -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8501/_stcore/health', timeout=3).read()"
 
+# 入口先幂等建库（data/*.db 不进 git），再起 Streamlit
+ENTRYPOINT ["/app/docker-entrypoint.sh"]
 CMD ["python", "-m", "streamlit", "run", "app.py", "--server.port=8501", "--server.address=0.0.0.0", "--server.headless=true"]

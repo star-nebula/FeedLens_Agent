@@ -22,6 +22,11 @@ def run_agent_pipeline(trigger_type: str = "manual") -> dict:
     Raises:
         Exception: 管线执行失败时抛出
     """
+    # 幂等自举数据库：首次运行（新克隆、无 data/*.db）也要有表可写
+    from utils.db_bootstrap import ensure_db
+
+    ensure_db()
+
     # 执行栅栏：MVP 单用户，user_id=1；防止定时/手动/破例推送并发写偏好（P2）
     lock = try_acquire_pipeline(1)
     if lock is None:

@@ -12,8 +12,16 @@ REM Fail loud when streamlit is missing, instead of exiting silently.
 "%PY%" -c "import streamlit" >nul 2>&1
 if errorlevel 1 goto missing_deps
 
+REM Idempotent DB bootstrap: data\*.db is gitignored, a fresh clone has no database.
+"%PY%" "%~dp0utils\db_bootstrap.py" >nul
+if errorlevel 1 goto db_failed
+
 "%PY%" -m streamlit run app.py --server.port 8501 --server.headless true
 exit /b %ERRORLEVEL%
+
+:db_failed
+echo [ui] database bootstrap failed: "%PY%" utils\db_bootstrap.py
+exit /b 1
 
 :missing_deps
 echo [ui] streamlit not found in: %PY%

@@ -348,9 +348,13 @@ DEMO READY streamlit run app.py
 .\ui.cmd
 ```
 
-`ui.cmd` 会设置 `FEEDLENS_OFFLINE=1`（确定性离线 LLM，不联网、不需要 Key），然后启动 Streamlit：
-打开 http://localhost:8501 ，点首页的 **🚀 立即运行** 走完「采集 → 去重 → 排序 → 简报」，约 20–60s，
+`ui.cmd` 会设置 `FEEDLENS_OFFLINE=1`（确定性离线 LLM，不联网、不需要 Key），
+**并先幂等建库**（`utils/db_bootstrap.py`：无 `data/feedlens.db` 时自动建 11 张表 + 种子用户），
+然后启动 Streamlit：打开 http://localhost:8501 ，点首页的 **🚀 立即运行** 走完「采集 → 去重 → 排序 → 简报」，约 20–60s，
 完成后点 **🔄 刷新** 查看最新简报。
+
+> 新克隆的仓库**不需要**手动 `python scripts/init_db.py`：UI、`demo.cmd`、容器入口都会自动建库。
+> 想手动初始化（例如只看库结构）仍可执行 `python scripts/init_db.py`，重复执行安全。
 
 - 想用真实 DeepSeek：删掉 `ui.cmd` 里的 `set "FEEDLENS_OFFLINE=1"` 并在 `.env` 或 `config/config.yaml` 里配 `DEEPSEEK_API_KEY`。
 - 只想跑命令行版演示（产物写到 `demo_out/`）：`.\demo.cmd`。
@@ -365,6 +369,9 @@ docker compose ps               # STATUS 显示 healthy 即就绪
 
 - 端口映射到 `127.0.0.1:8501`，可用 `FEEDLENS_PORT=8600 docker compose up` 改端口。
 - 镜像里已设 `FEEDLENS_OFFLINE=1`，容器内不发起任何 LLM 请求；健康检查打 `/_stcore/health`。
+- 容器入口（`docker-entrypoint.sh`）会先幂等建库再起 Streamlit，**不需要**手动初始化。
+- 模型缓存固定落在 `HF_HOME=/opt/hf-cache` 并对运行用户可读，避免非 root 用户读不到模型导致 `collected=0`。
+- 拉不到 docker.io 时：`FEEDLENS_BASE_IMAGE=docker.1ms.run/library/python:3.12-slim docker compose up --build`。
 - 只想用 docker 命令：`docker build -t feedlens-demo . && docker run --rm -p 8501:8501 feedlens-demo`。
 
 ### 演示物料

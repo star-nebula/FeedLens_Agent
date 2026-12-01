@@ -6,6 +6,13 @@ FeedLens Streamlit 前端主入口。
 """
 
 import streamlit as st
+
+# 首次启动自举数据库：data/*.db 不进 git，新克隆仓库没有库文件，
+# 否则首页会 sqlite3.OperationalError: no such table: briefs
+from utils.db_bootstrap import ensure_db
+
+ensure_db()
+
 from ui.pages import (
     home_page,
     goal_page,
