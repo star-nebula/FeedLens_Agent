@@ -8,7 +8,7 @@
 ## 五项验收
 
 1. 干净环境一条命令起：`demo.cmd`（`FEEDLENS_OFFLINE=1`）实测 exit 0、不联网、约 21s 生成 `demo_out` 简报。
-2. 主流程可点通：UI（端口 8511）跑通 采集 33 → 去重 → 排序 → 离线简报，质量分 0.92。
+2. 主流程可点通：UI（端口 8501）跑通 采集 33 → 去重 → 排序 → 离线简报，质量分 0.92。
 3. 失败路径不静默：LLM 不可用时打印「⚠ 未取得可用 AI 输出，改用离线确定性简报」；`mcp_servers/push_server.py`、`search_server.py` 补 `sys.path` 后不再 `ModuleNotFoundError`。
 4. 物料：`demo/media/` 4 张截图 + `feedlens-demo.mp4`(2:15)；README Quick Start（UI/容器/10 行内发布步骤）。
 5. 容器：
