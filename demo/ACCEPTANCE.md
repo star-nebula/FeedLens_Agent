@@ -24,7 +24,7 @@ docker run -d --name fl-test -p 18501:8501 feedlens-demo
 ## 复验（2026-12-01 12:26–12:45，被验提交 `688c517`，验收官 L2 真机）
 
 干净副本：`git clone E:\Projects\personal\feedlens` → `%TEMP%\acc4\fl`（HEAD `688c517`、`git status --porcelain` 空、无 `data/*.db`、无 `.venv-demo`）。
-解释器：`C:\Users\stars\AppData\Roaming\uv\python\cpython-3.12.13-windows-x86_64-none\python.exe`（3.12.13）建 venv，`pip install -r requirements.txt` exit 0，装得 numpy 2.5.5 / pandas 3.1.2 —— README 新写的 3.12 下限属实。
+解释器：Python 3.12.13（uv 托管的 cpython-3.12.13-windows-x86_64）建 venv，`pip install -r requirements.txt` exit 0，装得 numpy 2.5.5 / pandas 3.1.2 —— README 新写的 3.12 下限属实。
 
 1. **干净副本按 README 能起 UI：通过。** `.\ui.cmd` → `Uvicorn server started on :::8501`，`GET /` 200、`GET /_stcore/health` 200 `ok`；stderr 只有 Uvicorn 一行，`server.fileWatcherBlacklist` 那条非法配置警告已消失。首页在 Goal 设置里存 `AI Agent、LLM 应用与知识管理` 后点「🚀 立即运行」→ 提示「管线已后台启动」，`data/pipeline.log` 记 `[pipeline] 完成: collected=30, ranked=10, quality=0.92`、总耗时 5.43s；回首页出现 `2026-12-01 12:37:01 | 离线简报：…| 质量分：0.92`。`ui.cmd` 启动前已幂等建库（12 张表，含 `briefs`/`users`）。
 2. **8501 被占时给人话：通过。** 8501 被外部实例占用时 `.\ui.cmd` → `EXITCODE=3`，stdout 五行 `[ui] port 8501 is already in use.` + 换端口的完整示例命令 + `netstat -ano | findstr :8501`，stderr 为空，不再出现 Streamlit 原话 `Port 8501 is not available`。
