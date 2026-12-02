@@ -159,7 +159,19 @@ def test_full_pipeline():
     items = _mock_items(10)
     state = _mock_state({"goal_text": "关注 AI 技术进展"})
     original_notifications = Path("data/notifications.jsonl")
-    notification_lines_before = len(original_notifications.read_text(encoding="utf-8").splitlines())
+
+    def _notification_line_count(path: Path) -> int:
+        """通知队列行数；文件不存在时按 0 条处理（该文件已不跟踪，干净 clone 下不存在）。"""
+        if not path.exists():
+            return 0
+        return len(path.read_text(encoding="utf-8").splitlines())
+
+    if not original_notifications.exists():
+        print(
+            f"  [info] 通知队列 {original_notifications} 不存在，按 0 条推送记录处理"
+            "（push 已 mock 不会新增；干净 clone/CI 下属正常）"
+        )
+    notification_lines_before = _notification_line_count(original_notifications)
     push_mock = unittest.mock.MagicMock(return_value=True)
 
     class FakeLLM:
@@ -250,7 +262,7 @@ def test_full_pipeline():
         for patcher in reversed(patches):
             patcher.stop()
 
-    notification_lines_after = len(original_notifications.read_text(encoding="utf-8").splitlines())
+    notification_lines_after = _notification_line_count(original_notifications)
     history = result.get("router_history", [])
     history_nodes = [entry.get("next_node") for entry in history]
     assert result["status"] == "completed"
