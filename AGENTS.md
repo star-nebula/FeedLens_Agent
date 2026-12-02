@@ -89,6 +89,48 @@ python scripts/test_mcp_servers.py
 
 `utils/embedding.py` — 本地 bge-small-zh-v1.5，首次运行自动下载。`models/vector_store.py` 管理 ChromaDB（3 个集合）。
 
+## 实现约定
+
+改本仓的代码前先读这一节；改动若必须越出本节，同一单内先改本节，并随改动一起提交（约定与代码同进同退）。
+
+### 技术栈与版本
+
+- Python **3.12+**（`numpy>=2.5` / `pandas>=3.1` 不支持 3.11；本机实测 3.13，容器基础镜像 `python:3.12-slim`）。
+- 依赖只写在 `requirements.txt`，格式「下限 + 已验证上界」（如 `streamlit>=1.67,<2`），传递依赖交给 pip 解析；`requirements.lock.txt` 是复现快照，**不手工编辑**，只在整环境重新 freeze 时整体替换。
+- **新增或放宽任何依赖必须先报批**，并在同一单内更新 `requirements.txt`；改完先跑 `python scripts/verify.py` 再放宽上界。
+- 配置一律走 `config/config.yaml` + `${ENV_VAR}` 环境变量，不把 Key、路径、模型名硬编码进代码。
+
+### 目录与命名
+
+- 分层固定：`agents/`（StateGraph 节点）、`tools/`（FC 工具 + 注册）、`models/`（SQLite / ChromaDB）、`utils/`（横切能力）、`mcp_servers/`、`scheduler/`、`ui/pages/`、`scripts/`。
+- 模块与函数 `snake_case`，类 `PascalCase`；模块顶部写中文 docstring，公开函数带类型标注（`from typing import List, Dict, Any` 是仓内既有写法，沿用即可）。
+- 测试脚本命名 `scripts/test_<对象>.py`；真实数据流检查放 `scripts/verify_checks/`，**不进产品运行路径**，产品代码不得 import 它们。
+
+### 错误处理与日志
+
+- 产品代码（`agents/`、`tools/`、`models/`、`utils/`、`scheduler/`）现有输出惯例是 `print(f"[节点名] ...", flush=True)`，带方括号前缀、必须 `flush=True`（子进程管道里不 flush 会丢行）；新代码沿用这一形态，不要混用未 flush 的 `print`。
+- `utils/logging_config.py` 提供 structlog 结构化日志（`get_logger()` / `log_error()`），供需要 JSON 落盘或分级过滤的场景；目前仅 `utils/error_isolation.py` 在用。要用就统一走它，不要另起一套。
+- 子 Agent / 可失败节点用 `utils/error_isolation.run_with_isolation` / `isolate_agent_node` 包裹，失败降级并记日志，**不吞异常**：要么记日志后降级，要么向上抛。
+- 子进程编码：`scripts/verify.py:175` 给子进程设 `PYTHONIOENCODING=utf-8`，`scripts/test_*.py` 各自 `sys.stdout.reconfigure(encoding="utf-8")`；新增脚本沿用其一，避免 Windows 默认 gbk 让中文日志中途炸掉。
+
+### 测试写法
+
+- 回归脚本是**直接 `python scripts/test_xxx.py` 运行**的断言脚本（`assert` + `[PASS]` 打印），不是 pytest 风格；新增测试沿用同一形态，失败要能让进程以非零码退出。
+- 真实数据流检查真跑 feedparser / bge / ChromaDB / SQLite，只在 LLM 边界用确定性假 provider；所有写入落在 `tempfile` 临时目录，**不碰 `data/`、`logs/`**。
+- 验证入口只有 `verify.cmd` → `scripts/verify.py`：`0` 通过 / `1` 失败 / `2` inconclusive（**2 不算通过**）。
+
+### 验收前置：工作树必须干净
+
+- **验收官开工前，工作树必须干净**：`git status --porcelain` 输出为空。不为空时验收无效。
+- 有未提交改动时，先提交或 `git stash`，并在开工前报总幕僚；不得带着 dirty 树开跑 L2 真机验收。
+
+### 禁用手法
+
+- 不改 `scripts/verify.py` 的检查项、阈值与退出码语义来让结果变绿；不跳过、不注释掉失败的断言或检查。
+- 不在代码里写死 POSIX 路径（`/tmp`、`/dev/null` 等），临时文件只用 `tempfile` / `%TEMP%`。
+- 不用裸 `except: pass` 吞错；不用 `# type: ignore` / 宽泛 `Any` 掩盖类型问题；不引入未报批的依赖。
+- 不把测试/调试逻辑写进产品运行路径（`app.py`、`agents/`、`tools/`、`models/`、`utils/`、`scheduler/`）。
+
 ## 注意事项
 
 - SQLite 使用 WAL 模式，数据库文件在 `data/feedlens.db`
