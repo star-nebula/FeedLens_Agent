@@ -21,6 +21,8 @@ build/
 data/chroma/
 data/test_chroma/
 mock_chroma/
+# 推送通知队列：每跑一次管线追加一条，属运行时产物，不跟踪（push_server 会自动建）
+data/notifications.jsonl
 
 # 日志
 *.log

@@ -173,7 +173,6 @@ def _run(cmd: list[str], cwd: Path, timeout: int = SUITE_TIMEOUT) -> tuple[int, 
     """以 utf-8 跑子进程，返回 (退出码, 合并输出)。"""
     env = dict(os.environ)
     env["PYTHONIOENCODING"] = "utf-8"
-    env["PYTHONUTF8"] = "1"
     env.pop("HF_HUB_OFFLINE", None)  # 允许首次自动下载模型；已有缓存时不会联网
     try:
         proc = subprocess.run(

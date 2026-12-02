@@ -40,7 +40,6 @@ def _run_pipeline_with_tee(trigger: str = "manual"):
     st.session_state["pipeline_proc"] = None
 
     env = os.environ.copy()
-    env["PYTHONUTF8"] = "1"
 
     proc = subprocess.Popen(
         [sys.executable, "-m", "utils.pipeline_runner", "--trigger", trigger],
