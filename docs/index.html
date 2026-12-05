@@ -441,10 +441,35 @@
       <figcaption style="color:#9aa4b2;font-size:13px;margin-top:8px;">④ 分步执行日志</figcaption>
     </figure>
   </div>
-  <h3 style="font-size:20px;margin:34px 0 12px;">录屏（2 分 15 秒）</h3>
+  <h3 style="font-size:20px;margin:34px 0 12px;">1 多源并行采集</h3>
+  <p style="color:#9aa4b2;font-size:14px;margin:0 0 10px;">4 个 RSS 源并行抓取 · 单源失败不影响整轮 · 44.5 秒</p>
   <video controls preload="metadata" poster="media/01-pipeline-run.png" style="width:100%;border-radius:12px;border:1px solid rgba(255,255,255,.14);display:block;">
-    <source src="media/feedlens-demo.mp4" type="video/mp4"/>
-    你的浏览器不支持 video 标签，可直接下载 <a href="media/feedlens-demo.mp4">media/feedlens-demo.mp4</a>。
+    <source src="media/01-parallel-collection.mp4" type="video/mp4"/>
+    你的浏览器不支持 video 标签，可直接下载 <a href="media/01-parallel-collection.mp4">media/01-parallel-collection.mp4</a>。
+  </video>
+  <h3 style="font-size:20px;margin:34px 0 12px;">2 三级向量去重</h3>
+  <p style="color:#9aa4b2;font-size:14px;margin:0 0 10px;">构造样本：3 条实抓 + 1 条改写重复 · 29.2 秒</p>
+  <video controls preload="metadata" poster="media/02-brief-detail.png" style="width:100%;border-radius:12px;border:1px solid rgba(255,255,255,.14);display:block;">
+    <source src="media/02-three-tier-dedup.mp4" type="video/mp4"/>
+    你的浏览器不支持 video 标签，可直接下载 <a href="media/02-three-tier-dedup.mp4">media/02-three-tier-dedup.mp4</a>。
+  </video>
+  <h3 style="font-size:20px;margin:34px 0 12px;">3 多因子排序</h3>
+  <p style="color:#9aa4b2;font-size:14px;margin:0 0 10px;">来源 / 时间 / 重要性 / 综合评分，按分数降序 · 35.0 秒</p>
+  <video controls preload="metadata" poster="media/02-brief-detail.png" style="width:100%;border-radius:12px;border:1px solid rgba(255,255,255,.14);display:block;">
+    <source src="media/03-multi-factor-ranking.mp4" type="video/mp4"/>
+    你的浏览器不支持 video 标签，可直接下载 <a href="media/03-multi-factor-ranking.mp4">media/03-multi-factor-ranking.mp4</a>。
+  </video>
+  <h3 style="font-size:20px;margin:34px 0 12px;">4 简报生成与质量审查</h3>
+  <p style="color:#9aa4b2;font-size:14px;margin:0 0 10px;">10 条聚合成一份简报 · 自动质量评分，不达标重试 · 39.0 秒</p>
+  <video controls preload="metadata" poster="media/02-brief-detail.png" style="width:100%;border-radius:12px;border:1px solid rgba(255,255,255,.14);display:block;">
+    <source src="media/04-briefing-quality.mp4" type="video/mp4"/>
+    你的浏览器不支持 video 标签，可直接下载 <a href="media/04-briefing-quality.mp4">media/04-briefing-quality.mp4</a>。
+  </video>
+  <h3 style="font-size:20px;margin:34px 0 12px;">5 反馈驱动学习</h3>
+  <p style="color:#9aa4b2;font-size:14px;margin:0 0 10px;">条目级反馈（喜欢 / 不喜欢 / 不相关）写入偏好记录 · 37.0 秒</p>
+  <video controls preload="metadata" poster="media/03-dashboard.png" style="width:100%;border-radius:12px;border:1px solid rgba(255,255,255,.14);display:block;">
+    <source src="media/05-feedback-learning.mp4" type="video/mp4"/>
+    你的浏览器不支持 video 标签，可直接下载 <a href="media/05-feedback-learning.mp4">media/05-feedback-learning.mp4</a>。
   </video>
   <h3 style="font-size:20px;margin:34px 0 12px;">本机怎么跑（三行）</h3>
   <pre style="background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.12);border-radius:10px;padding:16px;overflow:auto;line-height:1.7;color:#e5e7eb;">python -m venv .venv-demo
